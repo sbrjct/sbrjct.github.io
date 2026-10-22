@@ -1540,9 +1540,22 @@ html&gt;body{padding:0}&lt;/style&gt;
 &lt;div id=&quot;complexity-lab&quot;&gt;
   &lt;h2&gt;Algorithm complexity lab&lt;/h2&gt;
   &lt;label class=&quot;form-label&quot;&gt;Experiment&lt;select class=&quot;form-select&quot; id=&quot;cl-experiment&quot;&gt;
-    &lt;option value=&quot;plots&quot; selected&gt;Code and growth graphs&lt;/option&gt;&lt;option value=&quot;count&quot;&gt;Count the work&lt;/option&gt;&lt;option value=&quot;grow&quot;&gt;Grow the input&lt;/option&gt;&lt;option value=&quot;cross&quot;&gt;Small vs. large&lt;/option&gt;&lt;option value=&quot;bound&quot;&gt;Build a bound&lt;/option&gt;&lt;option value=&quot;search&quot;&gt;Search cases&lt;/option&gt;&lt;option value=&quot;clock&quot;&gt;Clocks vs. counts&lt;/option&gt;
+    &lt;option value=&quot;lab4&quot; selected&gt;Lab 4 comparison&lt;/option&gt;&lt;option value=&quot;plots&quot;&gt;Code and growth graphs&lt;/option&gt;&lt;option value=&quot;count&quot;&gt;Count the work&lt;/option&gt;&lt;option value=&quot;grow&quot;&gt;Grow the input&lt;/option&gt;&lt;option value=&quot;cross&quot;&gt;Small vs. large&lt;/option&gt;&lt;option value=&quot;bound&quot;&gt;Build a bound&lt;/option&gt;&lt;option value=&quot;search&quot;&gt;Search cases&lt;/option&gt;&lt;option value=&quot;clock&quot;&gt;Clocks vs. counts&lt;/option&gt;
   &lt;/select&gt;&lt;/label&gt;
   &lt;hr&gt;
+  &lt;div id=&quot;cl-lab4&quot; role=&quot;region&quot; aria-labelledby=&quot;cl-experiment&quot; hidden&gt;
+    &lt;div class=&quot;viz-controls&quot;&gt;
+      &lt;label class=&quot;form-label&quot;&gt;Code from Lab 4&lt;select class=&quot;form-select&quot; id=&quot;cl-lab4-code-choice&quot;&gt;&lt;option value=&quot;1&quot;&gt;Algorithm 1&lt;/option&gt;&lt;option value=&quot;2&quot;&gt;Algorithm 2&lt;/option&gt;&lt;option value=&quot;3&quot;&gt;Algorithm 3&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;
+      &lt;label class=&quot;form-label&quot;&gt;Largest input&lt;select class=&quot;form-select&quot; id=&quot;cl-lab4-max&quot;&gt;&lt;option&gt;100&lt;/option&gt;&lt;option&gt;200&lt;/option&gt;&lt;option&gt;400&lt;/option&gt;&lt;option&gt;800&lt;/option&gt;&lt;option&gt;1600&lt;/option&gt;&lt;option&gt;3200&lt;/option&gt;&lt;option selected&gt;6400&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;
+      &lt;label class=&quot;form-label&quot;&gt;Vertical scale&lt;select class=&quot;form-select&quot; id=&quot;cl-lab4-scale&quot;&gt;&lt;option value=&quot;linear&quot;&gt;Linear&lt;/option&gt;&lt;option value=&quot;log&quot;&gt;Logarithmic&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;
+    &lt;/div&gt;
+    &lt;pre&gt;&lt;code id=&quot;cl-lab4-source&quot;&gt;&lt;/code&gt;&lt;/pre&gt;
+    &lt;h3&gt;Lab 4: exact work counts&lt;/h3&gt;
+    &lt;div id=&quot;cl-lab4-legend&quot; class=&quot;curve-legend&quot;&gt;&lt;/div&gt;
+    &lt;div id=&quot;cl-lab4-plot&quot; class=&quot;curve-chart&quot;&gt;&lt;/div&gt;
+    &lt;div id=&quot;cl-lab4-hover&quot; class=&quot;text-small tabular-nums&quot; aria-live=&quot;polite&quot;&gt;&lt;/div&gt;
+    &lt;div class=&quot;text-small&quot;&gt;Count of calls to wasteTime · not measured runtime&lt;/div&gt;
+  &lt;/div&gt;
   &lt;div id=&quot;cl-plots&quot; role=&quot;region&quot; aria-labelledby=&quot;cl-experiment&quot;&gt;
     &lt;div class=&quot;viz-controls&quot;&gt;
       &lt;label class=&quot;form-label&quot;&gt;Python test program&lt;select class=&quot;form-select&quot; id=&quot;cl-program&quot;&gt;&lt;option value=&quot;constant&quot;&gt;Fixed 1,000 executions · O(1)&lt;/option&gt;&lt;option value=&quot;halving&quot;&gt;Repeated halving · O(log n)&lt;/option&gt;&lt;option value=&quot;linear&quot;&gt;One loop · O(n)&lt;/option&gt;&lt;option value=&quot;linear_plus_15&quot;&gt;n + 15 · O(n)&lt;/option&gt;&lt;option value=&quot;n_log_n&quot;&gt;Loop + halving · O(n log n)&lt;/option&gt;&lt;option value=&quot;quadratic&quot; selected&gt;Nested square · O(n²)&lt;/option&gt;&lt;option value=&quot;triangle&quot;&gt;Nested triangle · O(n²)&lt;/option&gt;&lt;option value=&quot;cubic&quot;&gt;Three nested loops · O(n³)&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;
@@ -1667,6 +1680,7 @@ html&gt;body{padding:0}&lt;/style&gt;
 &lt;script&gt;
 (()=&gt;{
 const root=document.getElementById(&#x27;complexity-lab&#x27;);
+const appVersion=&#x27;lab4-2026-10-22&#x27;;
 const el=id=&gt;root.querySelector(&#x27;#cl-&#x27;+id),fmt=x=&gt;Number(x).toLocaleString(&#x27;en-US&#x27;,{maximumFractionDigits:3});
 let done=0,revealed=false,growthShown=false,searchDone=0;
 const localSnapshots=new Set(),snapshotKey=s=&gt;JSON.stringify([...root.querySelectorAll(&#x27;input,select&#x27;)].map(x=&gt;[x.id,s[x.id]]));
@@ -1686,7 +1700,7 @@ exercise1:{code:&#x27;x = n * n * n\nfor i in range(2000):\n    print(i)\nfor j 
 exercise2:{code:&#x27;for i in range(n + 1):\n    for j in range(n):\n        print(i + j)\nfor j in range(n + 1000):\n    print(&quot;cool!&quot;)&#x27;,count:n=&gt;n*n+2*n+1000,order:&#x27;O(n²)&#x27;,formula:&#x27;n(n + 1) + (n + 1,000)&#x27;}
 };
 function save(){
- const state={};root.querySelectorAll(&#x27;input,select&#x27;).forEach(x=&gt;{state[x.id]=x.value});localSnapshots.add(snapshotKey(state));
+ const state={appVersion};root.querySelectorAll(&#x27;input,select&#x27;).forEach(x=&gt;{state[x.id]=x.value});localSnapshots.add(snapshotKey(state));
  if(window.openai?.setWidgetState)window.openai.setWidgetState({modelContent:{experiment:el(&#x27;experiment&#x27;).selectedOptions[0].textContent,pattern:el(&#x27;pattern&#x27;).value,n:+el(&#x27;n&#x27;).value},privateContent:state}).catch(()=&gt;{});
 }
 function countDraw(){
@@ -1790,10 +1804,10 @@ function clockDraw(){const n=+el(&#x27;clock-n&#x27;).value,kind=el(&#x27;clock-
 if(!(speed&gt;0)||wait&lt;0||el(&#x27;wait&#x27;).value===&#x27;&#x27;){el(&#x27;clock-result&#x27;).textContent=&#x27;Enter positive machine speed and nonnegative waiting time.&#x27;;el(&#x27;clock-bars&#x27;).innerHTML=&#x27;&#x27;;return}
 const cpu=units/(speed*1e6),seconds=x=&gt;x.toLocaleString(&#x27;en-US&#x27;,{maximumSignificantDigits:5});bars(el(&#x27;clock-bars&#x27;),[{label:&#x27;Modeled CPU time&#x27;,value:cpu,display:seconds(cpu)+&#x27; s&#x27;},{label:&#x27;Modeled wall time&#x27;,value:cpu+wait,display:seconds(cpu+wait)+&#x27; s&#x27;,parts:[{value:cpu},{value:wait,kind:&#x27;fixed&#x27;}]}]);el(&#x27;clock-result&#x27;).textContent=fmt(units)+&#x27; work units · &#x27;+(kind===&#x27;linear&#x27;?&#x27;O(n)&#x27;:&#x27;O(n²)&#x27;);}
 [&#x27;clock-n&#x27;,&#x27;clock-kind&#x27;,&#x27;speed&#x27;,&#x27;wait&#x27;].forEach(id=&gt;el(id).addEventListener(&#x27;input&#x27;,clockDraw));
-function activate(){[&#x27;plots&#x27;,&#x27;count&#x27;,&#x27;grow&#x27;,&#x27;cross&#x27;,&#x27;bound&#x27;,&#x27;search&#x27;,&#x27;clock&#x27;].forEach(id=&gt;el(id).hidden=id!==el(&#x27;experiment&#x27;).value);boundDraw()}
+function activate(){[&#x27;plots&#x27;,&#x27;lab4&#x27;,&#x27;count&#x27;,&#x27;grow&#x27;,&#x27;cross&#x27;,&#x27;bound&#x27;,&#x27;search&#x27;,&#x27;clock&#x27;].forEach(id=&gt;el(id).hidden=id!==el(&#x27;experiment&#x27;).value);boundDraw()}
 el(&#x27;experiment&#x27;).addEventListener(&#x27;change&#x27;,activate);
 function drawAll(){activate();countDraw();growDraw();timeDraw();hanoiDraw();crossDraw();domDraw();boundDraw();searchDraw();clockDraw()}
-function restore(s){if(!s||localSnapshots.has(snapshotKey(s)))return;const controls=[...root.querySelectorAll(&#x27;input,select&#x27;)];if(controls.every(x=&gt;s[x.id]===undefined||String(s[x.id])===x.value))return;controls.forEach(x=&gt;{if(s[x.id]!==undefined&amp;&amp;x.id!==&#x27;cl-search-target&#x27;)x.value=s[x.id]});targets();if(s[&#x27;cl-search-target&#x27;]!==undefined)el(&#x27;search-target&#x27;).value=s[&#x27;cl-search-target&#x27;];done=0;revealed=false;growthShown=false;searchDone=0;drawAll()}
+function restore(s){if(!s)return;if(s.appVersion!==appVersion)s={...s,&#x27;cl-experiment&#x27;:&#x27;lab4&#x27;};if(localSnapshots.has(snapshotKey(s)))return;const controls=[...root.querySelectorAll(&#x27;input,select&#x27;)];if(controls.every(x=&gt;s[x.id]===undefined||String(s[x.id])===x.value))return;controls.forEach(x=&gt;{if(s[x.id]!==undefined&amp;&amp;x.id!==&#x27;cl-search-target&#x27;)x.value=s[x.id]});targets();if(s[&#x27;cl-search-target&#x27;]!==undefined)el(&#x27;search-target&#x27;).value=s[&#x27;cl-search-target&#x27;];done=0;revealed=false;growthShown=false;searchDone=0;drawAll()}
 targets();restore(window.openai?.widgetState?.privateContent);drawAll();
 window.addEventListener(&#x27;openai:set_globals&#x27;,e=&gt;restore(e.detail?.globals?.widgetState?.privateContent));
 root.addEventListener(&#x27;change&#x27;,save);
@@ -1822,15 +1836,15 @@ const swatch=document.createElement(&#x27;span&#x27;);swatch.className=&#x27;cur
 button.append(swatch,document.createTextNode(s.label));button.onclick=()=&gt;{visible.has(s.id)?visible.delete(s.id):visible.add(s.id);button.setAttribute(&#x27;aria-pressed&#x27;,visible.has(s.id));onchange()};box.appendChild(button)});
 }
 function graph(targetId,series,visible,log,detailId){
-const target=get(targetId);if(get(&#x27;plots&#x27;).hidden)return;
+const target=get(targetId);if(get(targetId===&#x27;lab4-plot&#x27;?&#x27;lab4&#x27;:&#x27;plots&#x27;).hidden)return;
 const width=Math.max(260,target.clientWidth),height=320,margin={left:72,right:16,top:14,bottom:60},right=width-margin.right,bottom=height-margin.bottom;
 const allPoints=series.flatMap(s=&gt;s.points),xExtent=d3.extent(allPoints,p=&gt;p.x),positive=allPoints.filter(p=&gt;p.y&gt;0),yExtent=d3.extent(log?positive:allPoints,p=&gt;p.y);
 const x=d3.scaleLinear().domain(xExtent).range([margin.left+3,right-3]);
 const y=log?d3.scaleLog().domain([yExtent[0]/1.12,yExtent[1]*1.12]).range([bottom-3,margin.top+3]):d3.scaleLinear().domain([Math.min(0,yExtent[0]),yExtent[1]*1.06||1]).range([bottom-3,margin.top+3]);
 let svg=d3.select(target).select(&#x27;svg&#x27;);const first=svg.empty();if(first)svg=d3.select(target).append(&#x27;svg&#x27;).attr(&#x27;class&#x27;,&#x27;curve-svg&#x27;).attr(&#x27;role&#x27;,&#x27;img&#x27;);
 const resized=Number(svg.attr(&#x27;data-width&#x27;))!==width;svg.attr(&#x27;data-width&#x27;,width);
-svg.attr(&#x27;viewBox&#x27;,&#x27;0 0 &#x27;+width+&#x27; &#x27;+height).attr(&#x27;aria-label&#x27;,targetId===&#x27;count-plot&#x27;?&#x27;Counted executions and reference growth across input sizes&#x27;:&#x27;Comparison of eight growth families; &#x27;+(log?&#x27;logarithmic&#x27;:&#x27;linear&#x27;)+&#x27; vertical axis&#x27;);
-svg.selectAll(&#x27;title&#x27;).data([targetId===&#x27;count-plot&#x27;?&#x27;Recorded Python loop counts&#x27;:&#x27;Growth-rate comparison&#x27;]).join(&#x27;title&#x27;).text(d=&gt;d);
+svg.attr(&#x27;viewBox&#x27;,&#x27;0 0 &#x27;+width+&#x27; &#x27;+height).attr(&#x27;aria-label&#x27;,targetId===&#x27;count-plot&#x27;?&#x27;Counted executions and reference growth across input sizes&#x27;:targetId===&#x27;lab4-plot&#x27;?&#x27;Exact wasteTime call counts for the three Lab 4 algorithms; &#x27;+(log?&#x27;logarithmic&#x27;:&#x27;linear&#x27;)+&#x27; vertical axis&#x27;:&#x27;Comparison of eight growth families; &#x27;+(log?&#x27;logarithmic&#x27;:&#x27;linear&#x27;)+&#x27; vertical axis&#x27;);
+svg.selectAll(&#x27;title&#x27;).data([targetId===&#x27;count-plot&#x27;?&#x27;Recorded Python loop counts&#x27;:targetId===&#x27;lab4-plot&#x27;?&#x27;Lab 4 exact work counts&#x27;:&#x27;Growth-rate comparison&#x27;]).join(&#x27;title&#x27;).text(d=&gt;d);
 svg.selectAll(&#x27;rect[data-chart-frame]&#x27;).data([0]).join(&#x27;rect&#x27;).attr(&#x27;data-chart-frame&#x27;,&#x27;&#x27;).attr(&#x27;x&#x27;,margin.left).attr(&#x27;y&#x27;,margin.top).attr(&#x27;width&#x27;,right-margin.left).attr(&#x27;height&#x27;,bottom-margin.top).attr(&#x27;fill&#x27;,&#x27;none&#x27;).attr(&#x27;stroke&#x27;,&#x27;var(--border)&#x27;);
 const clipId=&#x27;cl-clip-&#x27;+targetId;
 svg.selectAll(&#x27;defs&#x27;).data([0]).join(&#x27;defs&#x27;).selectAll(&#x27;clipPath&#x27;).data([0]).join(&#x27;clipPath&#x27;).attr(&#x27;id&#x27;,clipId).selectAll(&#x27;rect&#x27;).data([0]).join(&#x27;rect&#x27;).attr(&#x27;x&#x27;,margin.left).attr(&#x27;y&#x27;,margin.top).attr(&#x27;width&#x27;,right-margin.left).attr(&#x27;height&#x27;,bottom-margin.top);
@@ -1839,7 +1853,7 @@ svg.selectAll(&#x27;.x-ticks&#x27;).data([0]).join(&#x27;g&#x27;).attr(&#x27;cla
 svg.selectAll(&#x27;.y-ticks&#x27;).data([0]).join(&#x27;g&#x27;).attr(&#x27;class&#x27;,&#x27;y-ticks&#x27;).attr(&#x27;transform&#x27;,&#x27;translate(&#x27;+margin.left+&#x27;,0)&#x27;).call(yAxis);
 svg.selectAll(&#x27;.domain,.tick line&#x27;).attr(&#x27;stroke&#x27;,&#x27;var(--border)&#x27;);
 svg.selectAll(&#x27;text.axis-title[data-axis=&quot;x&quot;]&#x27;).data([0]).join(&#x27;text&#x27;).attr(&#x27;class&#x27;,&#x27;axis-title&#x27;).attr(&#x27;data-axis&#x27;,&#x27;x&#x27;).attr(&#x27;x&#x27;,(margin.left+right)/2).attr(&#x27;y&#x27;,height-8).attr(&#x27;text-anchor&#x27;,&#x27;middle&#x27;).text(&#x27;Input size n&#x27;);
-svg.selectAll(&#x27;text.axis-title[data-axis=&quot;y&quot;]&#x27;).data([0]).join(&#x27;text&#x27;).attr(&#x27;class&#x27;,&#x27;axis-title&#x27;).attr(&#x27;data-axis&#x27;,&#x27;y&#x27;).attr(&#x27;transform&#x27;,&#x27;translate(15 &#x27;+((margin.top+bottom)/2)+&#x27;) rotate(-90)&#x27;).attr(&#x27;text-anchor&#x27;,&#x27;middle&#x27;).text(targetId===&#x27;count-plot&#x27;?&#x27;Counted executions&#x27;:&#x27;Work units&#x27;+(log?&#x27; (log scale)&#x27;:&#x27;&#x27;));
+svg.selectAll(&#x27;text.axis-title[data-axis=&quot;y&quot;]&#x27;).data([0]).join(&#x27;text&#x27;).attr(&#x27;class&#x27;,&#x27;axis-title&#x27;).attr(&#x27;data-axis&#x27;,&#x27;y&#x27;).attr(&#x27;transform&#x27;,&#x27;translate(15 &#x27;+((margin.top+bottom)/2)+&#x27;) rotate(-90)&#x27;).attr(&#x27;text-anchor&#x27;,&#x27;middle&#x27;).text(targetId===&#x27;count-plot&#x27;?&#x27;Counted executions&#x27;:targetId===&#x27;lab4-plot&#x27;?&#x27;Calls to wasteTime&#x27;:&#x27;Work units&#x27;+(log?&#x27; (log scale)&#x27;:&#x27;&#x27;));
 const line=d3.line().defined(p=&gt;!log||p.y&gt;0).x(p=&gt;x(p.x)).y(p=&gt;y(p.y));
 const paths=svg.selectAll(&#x27;path.series-line&#x27;).data(series,s=&gt;s.id).join(&#x27;path&#x27;).attr(&#x27;class&#x27;,&#x27;series-line&#x27;).attr(&#x27;clip-path&#x27;,&#x27;url(#&#x27;+clipId+&#x27;)&#x27;).attr(&#x27;fill&#x27;,&#x27;none&#x27;).attr(&#x27;stroke&#x27;,s=&gt;&#x27;var(--viz-series-&#x27;+s.color+&#x27;)&#x27;).attr(&#x27;stroke-width&#x27;,2).attr(&#x27;stroke-dasharray&#x27;,s=&gt;s.dash||null).attr(&#x27;display&#x27;,s=&gt;visible.has(s.id)?null:&#x27;none&#x27;);
 // All frames use the same point count, so changing the input limit moves the curve.
@@ -1880,12 +1894,30 @@ const series=families.map((s,index)=&gt;({...s,color:index%6+1,points:Array.from
 graph(&#x27;family-plot&#x27;,series,familyVisible,log,&#x27;family-hover&#x27;);get(&#x27;family-hover&#x27;).textContent=log?&#x27;Zero values are omitted on a logarithmic axis.&#x27;:&#x27;All curves share one linear vertical axis.&#x27;;
 }
 legend(&#x27;family-legend&#x27;,families,familyVisible,familyDraw);
+const lab4Sizes=[100,200,400,800,1600,3200,6400],lab4Visible=new Set([&#x27;lab4-1&#x27;,&#x27;lab4-2&#x27;,&#x27;lab4-3&#x27;]);
+const lab4Code={
+1:&#x27;def doWork1(n, speed):\n    for i in range(0, n*n):\n        wasteTime(speed)&#x27;,
+2:&#x27;def doWork2(n, speed):\n    for i in range(0, n):\n        k = n\n        while k &gt; 1:\n            wasteTime(speed)\n            k = k // 2\n        for k in range(0, 1000):\n            wasteTime(speed)\n    for j in range(0, 5000000):\n        wasteTime(speed)&#x27;,
+3:&#x27;def doWork3(n, speed):\n    for i in range(0, n):\n        for k in range(0, i + 1):\n            wasteTime(speed)&#x27;
+};
+function lab4Draw(){
+const max=+get(&#x27;lab4-max&#x27;).value,functions=[n=&gt;n*n,n=&gt;n*Math.floor(Math.log2(n))+1000*n+5000000,n=&gt;n*(n+1)/2];
+get(&#x27;lab4-source&#x27;).textContent=lab4Code[get(&#x27;lab4-code-choice&#x27;).value];
+const series=functions.map((f,i)=&gt;({id:&#x27;lab4-&#x27;+(i+1),label:&#x27;Algorithm &#x27;+(i+1),color:i+1,points:lab4Sizes.map(n=&gt;({x:Math.min(n,max),y:f(Math.min(n,max))}))}));
+// Include n = 1 so the first selected range still has a visible curve.
+series.forEach((s,i)=&gt;s.points.unshift({x:1,y:functions[i](1)}));
+graph(&#x27;lab4-plot&#x27;,series,lab4Visible,get(&#x27;lab4-scale&#x27;).value===&#x27;log&#x27;,&#x27;lab4-hover&#x27;);
+get(&#x27;lab4-hover&#x27;).textContent=&#x27;At n = &#x27;+max+&#x27;: &#x27;+series.map(s=&gt;s.label+&#x27; &#x27;+number(s.points.at(-1).y)).join(&#x27; · &#x27;);
+}
+legend(&#x27;lab4-legend&#x27;,[1,2,3].map(i=&gt;({id:&#x27;lab4-&#x27;+i,label:&#x27;Algorithm &#x27;+i,color:i})),lab4Visible,lab4Draw);
+[&#x27;lab4-max&#x27;,&#x27;lab4-scale&#x27;,&#x27;lab4-code-choice&#x27;].forEach(id=&gt;get(id).addEventListener(&#x27;input&#x27;,lab4Draw));
 [&#x27;program&#x27;,&#x27;test-max&#x27;].forEach(id=&gt;get(id).addEventListener(&#x27;input&#x27;,codeDraw));
 [&#x27;family-max&#x27;,&#x27;family-scale&#x27;].forEach(id=&gt;get(id).addEventListener(&#x27;input&#x27;,familyDraw));
-get(&#x27;experiment&#x27;).addEventListener(&#x27;change&#x27;,()=&gt;{tooltip.hidden=true;codeDraw();familyDraw()});
-window.addEventListener(&#x27;openai:set_globals&#x27;,()=&gt;{codeDraw();familyDraw()});
+get(&#x27;experiment&#x27;).addEventListener(&#x27;change&#x27;,()=&gt;{tooltip.hidden=true;codeDraw();familyDraw();lab4Draw()});
+window.addEventListener(&#x27;openai:set_globals&#x27;,()=&gt;{codeDraw();familyDraw();lab4Draw()});
 new ResizeObserver(()=&gt;{codeDraw();familyDraw()}).observe(get(&#x27;plots&#x27;));
-codeDraw();familyDraw();
+new ResizeObserver(lab4Draw).observe(get(&#x27;lab4&#x27;));
+codeDraw();familyDraw();lab4Draw();
 })();
 &lt;/script&gt;
 
@@ -2474,6 +2506,12 @@ codeDraw();familyDraw();
 })();
 &lt;/script&gt;
 
+&lt;script&gt;(() =&gt; {
+const root = document.getElementById(&#x27;complexity-lab&#x27;);
+const report = () =&gt; parent.postMessage({type: &#x27;complexity-content-height&#x27;, height: Math.ceil(root.getBoundingClientRect().bottom + scrollY + 16)}, &#x27;*&#x27;);
+new ResizeObserver(report).observe(root);
+report();
+})();&lt;/script&gt;
 &lt;/body&gt;
 &lt;/html&gt;
 "></iframe>
@@ -2583,7 +2621,7 @@ codeDraw();familyDraw();
         height >= 0 &&
         height <= 10_000
       ) {
-        frame.style.height = Math.ceil(height) + "px";
+        frame.style.height = Math.max(Math.ceil(height), Number(frame.dataset.contentHeight) || 0) + "px";
       }
       return;
     }
@@ -2676,5 +2714,10 @@ codeDraw();familyDraw();
   delete frame.dataset.srcdoc;
 })();
 </script>
+<script>addEventListener('message', event => {
+const frame = document.getElementById('codex-visualization');
+const data = event.data;
+if (event.source === frame.contentWindow && data?.type === 'complexity-content-height' && Number.isFinite(data.height) && data.height > 0 && data.height < 20000) { frame.dataset.contentHeight = String(data.height); frame.style.height = data.height + 'px'; }
+});</script>
 </body>
 </html>
