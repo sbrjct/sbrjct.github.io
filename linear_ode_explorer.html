@@ -1,0 +1,1593 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta charset="utf-8">
+<title>Linear ODE Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Layout: one-screen lab bench — plots + worked math scroll on the left, the control rack on the right.
+   Palette adapted from the original explorer (navy bench, rose accent, cyan/gold/mint/plum for equilibrium types). */
+:root {
+  --bg:#1a1a2e; --panel:#16213e; --card:#1a1a3e; --line:#0f3460; --line2:#1a4080;
+  --plot:#0f0f23; --grid:#1c1c3a; --axis:#3d3d63; --fg:#e3e3ee; --muted:#9a9ab8;
+  --accent:#e94560; --cyan:#4fc3f7; --gold:#f0e68c; --mint:#98fb98; --plum:#dda0dd;
+  --input:#0f3460; --ok:#98fb98; --bad:#ff7b8f;
+  --f-head:'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --f-body:'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --f-mono:'JetBrains Mono', 'Courier New', ui-monospace, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg:#eef1f8; --panel:#ffffff; --card:#f7f9fd; --line:#d4dbeb; --line2:#b6c2dd;
+  --plot:#ffffff; --grid:#edf0f7; --axis:#a3abc2; --fg:#1b2135; --muted:#5b647f;
+  --accent:#cf3550; --cyan:#0b78b8; --gold:#8f6c00; --mint:#1f7d37; --plum:#8a3ca6;
+  --input:#eef2fb; --ok:#1f7d37; --bad:#c62840; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg:#eef1f8; --panel:#ffffff; --card:#f7f9fd; --line:#d4dbeb; --line2:#b6c2dd;
+  --plot:#ffffff; --grid:#edf0f7; --axis:#a3abc2; --fg:#1b2135; --muted:#5b647f;
+  --accent:#cf3550; --cyan:#0b78b8; --gold:#8f6c00; --mint:#1f7d37; --plum:#8a3ca6;
+  --input:#eef2fb; --ok:#1f7d37; --bad:#c62840; color-scheme: light; }
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display:none !important; }
+html, body { height: 100%; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:var(--f-body); font-size:14px;
+  display:flex; flex-direction:column; overflow:hidden; }
+header { background:var(--panel); border-bottom:2px solid var(--line);
+  padding-block:10px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px));
+  display:flex; align-items:center; gap:10px 20px; flex-wrap:wrap; }
+header h1 { font-family:var(--f-head); font-size:1.25rem; color:var(--accent); margin:0; font-weight:700; letter-spacing:.2px; }
+header .sub { color:var(--muted); font-size:.82rem; }
+.tabs { display:flex; gap:4px; margin-left:auto; background:var(--bg); padding:3px; border-radius:8px; border:1px solid var(--line); }
+.tabs a { color:var(--muted); text-decoration:none; padding:6px 14px; border-radius:6px; font-weight:600; font-size:.85rem; font-family:var(--f-head); }
+.tabs a[aria-selected="true"] { background:var(--line); color:var(--fg); }
+.tabs a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
+
+.view { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 340px; }
+.view[hidden] { display:none !important; }
+.main { overflow-y:auto; min-width:0; padding-block:14px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:14px;
+  display:flex; flex-direction:column; gap:14px; }
+.side { background:var(--panel); border-left:1px solid var(--line); overflow-y:auto;
+  padding-block:14px; padding-left:14px; padding-right:max(16px, env(safe-area-inset-right, 0px));
+  display:flex; flex-direction:column; gap:12px; }
+
+.plots { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.plot { background:var(--plot); border:1px solid var(--line); border-radius:8px; position:relative; min-width:0; overflow:hidden; }
+.plot.wide { grid-column:1 / -1; }
+.plot .cap { position:absolute; top:7px; left:10px; font-size:.72rem; color:var(--muted); pointer-events:none;
+  letter-spacing:.3px; font-weight:600; font-family:var(--f-head); }
+.plot canvas { display:block; width:100%; aspect-ratio:1 / 1; }
+.plot.wide canvas { aspect-ratio:2.7 / 1; }
+.plot.short canvas { aspect-ratio:1.25 / 1; }
+#sysPhase { cursor:crosshair; }
+
+.cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; min-width:0; }
+.card h2, .sec h3 { font-family:var(--f-head); font-size:.78rem; color:var(--accent); margin:0 0 8px; text-transform:uppercase; letter-spacing:.7px; font-weight:600; }
+.math { overflow-x:auto; overflow-y:hidden; padding:2px 0; }
+.math math { font-size:1.08em; }
+.eig > div { margin:5px 0; overflow-x:auto; }
+.td-wrap .note { flex:1; min-width:140px; }
+.card.span { grid-column:1 / -1; }
+.res-wrap { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:14px; align-items:start; }
+.res-wrap .plot canvas { aspect-ratio:1.2 / 1; }
+.verdict { border:1px solid var(--line2); border-radius:8px; padding:10px 12px; background:var(--bg); line-height:1.55; font-size:.86rem; display:flex; flex-direction:column; gap:6px; }
+.verdict p { margin:0; }
+.verdict .vt { font-family:var(--f-head); font-weight:700; font-size:1rem; }
+.verdict.hit { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), 0 0 18px -4px var(--accent); }
+.verdict.hit .vt { color:var(--accent); }
+.verdict.near .vt { color:var(--gold); }
+.verdict math { font-size:1.05em; }
+.pill { display:inline-block; margin-left:8px; background:var(--accent); color:#fff; border-radius:99px; padding:1px 9px; font-size:.7rem; letter-spacing:.3px; vertical-align:1px; }
+.legend-key { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.76rem; color:var(--muted); }
+.legend-key b { font-weight:700; }
+@media (max-width: 1100px) { .res-wrap { grid-template-columns:1fr; } }
+.mrow { overflow-x:auto; margin:4px 0; }
+.note { color:var(--muted); font-size:.8rem; line-height:1.5; }
+.classif { font-family:var(--f-head); font-weight:700; font-size:1rem; margin:2px 0 6px; }
+.status { font-size:.85rem; line-height:1.45; padding:6px 8px; border-radius:6px; background:var(--bg); border:1px solid var(--line); }
+.status.ok { color:var(--ok); border-color:var(--ok); }
+.status.bad { color:var(--bad); border-color:var(--bad); }
+.td-wrap { display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+#tdCanvas { width:200px; height:150px; background:var(--plot); border:1px solid var(--line); border-radius:6px; flex:none; }
+
+.sec { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:7px; }
+.srow { display:grid; grid-template-columns:52px minmax(0,1fr) 64px; gap:8px; align-items:center; }
+.srow label { font-size:.8rem; color:var(--muted); font-family:var(--f-mono); white-space:nowrap; }
+.srow input[type=number] { width:100%; padding:3px 4px; background:var(--input); border:1px solid var(--line2); border-radius:4px; color:var(--fg);
+  font-family:var(--f-mono); font-size:.82rem; text-align:right; font-variant-numeric:tabular-nums; }
+.mat { display:grid; grid-template-columns:1fr; gap:7px; }
+input[type=range] { width:100%; accent-color:var(--accent); min-width:0; }
+.field { display:flex; flex-direction:column; gap:3px; }
+.field label { font-size:.78rem; color:var(--muted); }
+.field input[type=text], select { width:100%; padding:6px 8px; background:var(--input); border:1px solid var(--line2); border-radius:5px; color:var(--fg);
+  font-family:var(--f-mono); font-size:.84rem; }
+.field input.err { border-color:var(--bad); }
+.chk { display:flex; gap:6px; align-items:center; font-size:.82rem; color:var(--fg); }
+.chk input { accent-color:var(--accent); }
+.btns { display:flex; gap:8px; flex-wrap:wrap; }
+.btn { padding:7px 12px; border:1px solid var(--line2); border-radius:6px; font-size:.82rem; cursor:pointer; font-weight:600;
+  background:var(--input); color:var(--cyan); font-family:var(--f-body); }
+.btn:hover { border-color:var(--cyan); }
+.btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+.btn.primary:hover { filter:brightness(1.08); }
+.hint { font-size:.74rem; color:var(--muted); line-height:1.45; }
+.hint code, .note code { font-family:var(--f-mono); color:var(--fg); font-size:.95em; }
+.banner { background:var(--card); border:1px solid var(--gold); color:var(--fg); border-radius:8px; padding:8px 12px; font-size:.84rem;
+  display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.banner .math { flex:1; min-width:0; }
+
+@media (max-width: 900px) {
+  body { overflow:auto; height:auto; }
+  html { height:auto; }
+  .view { display:flex; flex-direction:column; }
+  .main { overflow:visible; padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+  .side { overflow:visible; border-left:none; border-top:1px solid var(--line); padding-left:max(16px, env(safe-area-inset-left, 0px)); }
+  .plots { grid-template-columns:1fr; }
+  .plot.wide canvas { aspect-ratio:1.8 / 1; }
+  .tabs { margin-left:0; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior:auto !important; } }
+</style>
+
+<header>
+  <h1>Linear ODE Explorer</h1>
+  <span class="sub">Homogeneous part solved for you · you find the particular solution · watch the wave, phase portrait and direction field move</span>
+  <nav class="tabs" role="tablist">
+    <a href="#system" id="tabSystem" role="tab">Linear system x′ = Ax + g(t)</a>
+    <a href="#second-order" id="tabSecond" role="tab">Second order my″ + by′ + cy = F(t)</a>
+  </nav>
+</header>
+
+<!-- ======================= SYSTEM VIEW ======================= -->
+<div class="view" id="viewSystem">
+  <div class="main">
+    <div class="banner" id="sysBanner" hidden>
+      <span>Equivalent system of</span><div class="math" id="sysBannerMath"></div>
+      <button class="btn" id="sysBackBtn" type="button">← Back to the 2nd-order view</button>
+    </div>
+    <div class="plots">
+      <div class="plot"><span class="cap">Phase portrait: homogeneous flow</span><canvas id="sysPhase"></canvas></div>
+      <div class="plot"><span class="cap" id="sysFieldCap">Full field at t = τ</span><canvas id="sysField"></canvas></div>
+      <div class="plot wide"><span class="cap" id="sysWaveCap">Solution wave</span><canvas id="sysWave"></canvas></div>
+    </div>
+    <div class="cards">
+      <div class="card"><h2>Homogeneous part</h2>
+        <div class="classif" id="sysClass"></div>
+        <div class="math eig" id="sysEig"></div>
+        <div class="mrow math" id="sysXh"></div>
+        <div class="td-wrap"><canvas id="tdCanvas"></canvas><div class="note">Trace–determinant plane. The dot is your A; the gold parabola det = tr²/4 separates nodes from spirals.</div></div>
+      </div>
+      <div class="card"><h2>Particular part</h2>
+        <div class="mrow math" id="sysG"></div>
+        <div class="status" id="sysGuessStatus"></div>
+        <div class="mrow math" id="sysXp"></div>
+        <div class="mrow math" id="sysAuto"></div>
+      </div>
+      <div class="card span"><h2>Resonance</h2>
+        <div class="res-wrap">
+          <div class="plot"><span class="cap">Gain ‖(zI − A)⁻¹‖ over the complex z-plane</span><canvas id="sysRes"></canvas></div>
+          <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+            <div class="verdict" id="sysResText"></div>
+            <label class="chk"><input type="checkbox" id="sysEnv" checked> Show the resonant growth envelope on the wave</label>
+            <div class="legend-key"><span><b style="color:var(--gold)">×</b> eigenvalues λ (double ring: repeated with one eigenvector)</span><span><b style="color:var(--cyan)">○</b> forcing rates z, where e^{zt} and cos/sin(βt) ↔ z = ±βi</span><span><b style="color:var(--accent)">◎</b> resonance: z lands on λ</span></div>
+            <div class="note">A forcing term e^{zt} gets multiplied by roughly the gain at z. The gain has a pole at every eigenvalue: like 1/|z − λ| at a simple eigenvalue, and like 1/|z − λ|² at a repeated eigenvalue with only one eigenvector, which is the steeper peak. Drag ω or the matrix sliders and watch the forcing ring slide onto a pole.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card"><h2>Full solution with the initial condition</h2>
+        <div class="mrow math" id="sysFull"></div>
+        <div class="note" id="sysFullNote"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="sec"><h3>Example</h3>
+      <select id="sysPreset" aria-label="Example system"></select>
+    </div>
+    <div class="sec"><h3>Matrix A</h3>
+      <div class="mat" id="sysMat"></div>
+      <div class="hint">Type in a box to go past the slider range.</div>
+    </div>
+    <div class="sec"><h3>Forcing g(t)</h3>
+      <div class="field"><label for="sysG1">g₁(t)</label><input type="text" id="sysG1" spellcheck="false"></div>
+      <div class="field"><label for="sysG2">g₂(t)</label><input type="text" id="sysG2" spellcheck="false"></div>
+      <div id="sysKW"></div>
+      <div class="hint">Use <code>t</code>, and the slider parameters <code>k</code> and <code>w</code> (ω). Example: <code>k*cos(w*t)</code>, <code>exp(-t)</code>, <code>t^2</code>.</div>
+    </div>
+    <div class="sec"><h3>Your particular solution</h3>
+      <div class="field"><label for="sysP1">guess for x_p(t)</label><input type="text" id="sysP1" spellcheck="false"></div>
+      <div class="field"><label for="sysP2">guess for y_p(t)</label><input type="text" id="sysP2" spellcheck="false"></div>
+      <div class="hint">Unknown coefficients can be any letters (<code>a1</code>, <code>b</code>, <code>C</code>…, but not <code>e</code>, <code>t</code>, <code>k</code>, <code>w</code>). The app solves for them and tells you if the form can work.</div>
+      <div class="btns"><button class="btn" id="sysReveal" type="button">Reveal a particular solution</button></div>
+    </div>
+    <div class="sec"><h3>Initial condition &amp; time</h3>
+      <div id="sysIC"></div>
+      <div class="btns"><button class="btn primary" id="sysPlay" type="button">▶ Play τ</button></div>
+      <div class="hint">Click the phase portrait to set the starting point.</div>
+    </div>
+    <div class="sec"><h3>Display</h3>
+      <label class="chk"><input type="checkbox" id="sysStream" checked> Homogeneous flow lines</label>
+      <label class="chk"><input type="checkbox" id="sysEigLines" checked> Eigen-directions (real case)</label>
+      <label class="chk"><input type="checkbox" id="sysEq" checked> Moving equilibrium −A⁻¹g(τ)</label>
+      <label class="chk"><input type="checkbox" id="sysAutoFit" checked> Auto-fit the phase window</label>
+      <div id="sysDisp"></div>
+    </div>
+  </aside>
+</div>
+
+<!-- ======================= SECOND ORDER VIEW ======================= -->
+<div class="view" id="viewSecond" hidden>
+  <div class="main">
+    <div class="plots">
+      <div class="plot wide"><span class="cap" id="soWaveCap">Solution wave y(t)</span><canvas id="soWave"></canvas></div>
+      <div class="plot short"><span class="cap">Phase plane (y, y′) · field at t = τ</span><canvas id="soPhase"></canvas></div>
+      <div class="plot short"><span class="cap">Steady-state amplitude if F = k cos(ωt)</span><canvas id="soAmp"></canvas></div>
+    </div>
+    <div class="cards">
+      <div class="card"><h2>Homogeneous part</h2>
+        <div class="classif" id="soClass"></div>
+        <div class="mrow math" id="soChar"></div>
+        <div class="mrow math" id="soYh"></div>
+        <div class="note" id="soNote"></div>
+      </div>
+      <div class="card"><h2>Particular part</h2>
+        <div class="mrow math" id="soF"></div>
+        <div class="status" id="soGuessStatus"></div>
+        <div class="mrow math" id="soYp"></div>
+        <div class="mrow math" id="soAuto"></div>
+      </div>
+      <div class="card span"><h2>Resonance</h2>
+        <div class="res-wrap">
+          <div class="plot"><span class="cap">Gain 1/|p(z)| with p(z) = mz² + bz + c</span><canvas id="soRes"></canvas></div>
+          <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+            <div class="verdict" id="soResText"></div>
+            <label class="chk"><input type="checkbox" id="soEnv" checked> Show the resonant growth envelope on the wave</label>
+            <div class="legend-key"><span><b style="color:var(--gold)">×</b> characteristic roots (double ring: double root)</span><span><b style="color:var(--cyan)">○</b> forcing rates z</span><span><b style="color:var(--accent)">◎</b> resonance</span></div>
+            <div class="note">The amplitude-response curve above is this landscape sliced along the dashed imaginary axis, z = iω. A double root is a double pole of 1/p(z). In system form it is a repeated eigenvalue with only one eigenvector; a second-order equation can never have two.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card"><h2>Full solution with the initial conditions</h2>
+        <div class="mrow math" id="soFull"></div>
+        <div class="note" id="soFullNote"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="sec"><h3>Example</h3>
+      <select id="soPreset" aria-label="Example equation"></select>
+    </div>
+    <div class="sec"><h3>Coefficients</h3>
+      <div id="soCoef"></div>
+    </div>
+    <div class="sec"><h3>Forcing F(t)</h3>
+      <div class="field"><label for="soFtxt">F(t)</label><input type="text" id="soFtxt" spellcheck="false"></div>
+      <div id="soKW"></div>
+    </div>
+    <div class="sec"><h3>Your particular solution</h3>
+      <div class="field"><label for="soPtxt">guess for y_p(t)</label><input type="text" id="soPtxt" spellcheck="false"></div>
+      <div class="hint">Example: <code>A*cos(w*t) + B*sin(w*t)</code>. At resonance, try <code>t*(A*cos(w*t) + B*sin(w*t))</code>.</div>
+      <div class="btns"><button class="btn" id="soReveal" type="button">Reveal a particular solution</button></div>
+    </div>
+    <div class="sec"><h3>Initial conditions &amp; time</h3>
+      <div id="soIC"></div>
+      <div class="btns"><button class="btn" id="soPlay" type="button">▶ Play τ</button></div>
+    </div>
+    <div class="sec"><h3>Explore as a system</h3>
+      <div class="hint">Let x = y and y = y′. The equation becomes x′ = y, y′ = −(c/m)x − (b/m)y + F(t)/m. This opens it in the system tab with A, g, the initial values and your guess filled in.</div>
+      <button class="btn primary" id="soToSystem" type="button">Open as a coupled system →</button>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function () {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const EPS = 1e-9;
+
+/* ------------------------------------------------------------------ numbers & TeX */
+function rat(x, maxDen = 1000) {
+  if (!isFinite(x)) return null;
+  for (let q = 1; q <= maxDen; q++) {
+    const p = Math.round(x * q);
+    if (Math.abs(p / q - x) <= 1e-9 * Math.max(1, Math.abs(x))) return [p, q];
+  }
+  return null;
+}
+const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+function texRat(p, q) {
+  if (q === 1) return String(p);
+  return (p < 0 ? '-' : '') + '\\frac{' + Math.abs(p) + '}{' + q + '}';
+}
+function sqrtTexOf(D) {           // tex for sqrt(D), D >= 0 rational-ish
+  if (D < 1e-14) return '0';
+  const r = rat(D, 10000);
+  if (!r) return dec(Math.sqrt(D));
+  let [p, q] = r;                 // sqrt(p/q) = sqrt(p q)/q
+  let n = p * q; if (n > 1e9) return dec(Math.sqrt(D));
+  let out = 1;
+  for (let f = 2; f * f <= n; f++) while (n % (f * f) === 0) { n /= f * f; out *= f; }
+  // value = out*sqrt(n)/q
+  const g = gcd(out, q); const num = out / g, den = q / g;
+  if (n === 1) return texRat(num, den);
+  const s = (num === 1 ? '' : num) + '\\sqrt{' + n + '}';
+  return den === 1 ? s : '\\frac{' + s + '}{' + den + '}';
+}
+function dec(x) {
+  if (Math.abs(x) < 1e-12) return '0';
+  let s = Math.abs(x) >= 1e4 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(+x.toPrecision(4));
+  return s;
+}
+function texNum(x) {
+  if (Math.abs(x) < 1e-9) return '0';
+  const r = rat(x); if (r) return texRat(r[0], r[1]);
+  const r2 = rat(x * x, 10000);
+  if (r2) return (x < 0 ? '-' : '') + sqrtTexOf(x * x);
+  return dec(x);
+}
+function txtNum(x) {
+  if (Math.abs(x) < 1e-12) return '0';
+  const r = rat(x, 100); if (r) return r[1] === 1 ? String(r[0]) : r[0] + '/' + r[1];
+  return String(+x.toPrecision(4));
+}
+// tex of  p + s  where p rational and s = sign*sqrt(D)
+function surdSum(p, sign, D) {
+  const sv = Math.sqrt(Math.max(D, 0));
+  const v = p + sign * sv;
+  if (rat(sv, 1000)) return { v, tex: texNum(v) };
+  const st = sqrtTexOf(D);
+  if (Math.abs(p) < 1e-12) return { v, tex: (sign < 0 ? '-' : '') + st, compound: false };
+  return { v, tex: texNum(p) + (sign < 0 ? ' - ' : ' + ') + st, compound: true };
+}
+const cv = (c) => (typeof c === 'number' ? c : c.v);
+function coefInExp(c, tex) {         // e^{c t} or cos(c t)
+  if (tex) return (/[+-]/.test(tex.slice(1)) ? '\\left(' + tex + '\\right)' : tex);
+  if (Math.abs(c - 1) < 1e-12) return '';
+  if (Math.abs(c + 1) < 1e-12) return '-';
+  return texNum(c);
+}
+function K(tex, display) {
+  try { return katex.renderToString(tex, { output: 'mathml', throwOnError: false, displayMode: !!display }); }
+  catch (e) { return '<code>' + tex + '</code>'; }
+}
+function setMath(id, tex) { $(id).innerHTML = tex ? K(tex, true) : ''; }
+
+/* ------------------------------------------------------------------ exp-trig-poly monomials
+   monomial m = { c: number | {v,tex,compound}, j, a, b, k:'c'|'s', aTex?, bTex? }
+   value = c * t^j * e^{a t} * (cos|sin)(b t)                                                   */
+function basisEval(j, r, beta, kind, t) {
+  const er = Math.exp(r * t), C = Math.cos(beta * t), S = Math.sin(beta * t);
+  const E = [er * C, er * S];
+  const tp = (p) => (p < 0 ? 0 : Math.pow(t, p));
+  const z2 = [r * r - beta * beta, 2 * r * beta];
+  const c0 = [tp(j), 0];
+  const c1 = [j * tp(j - 1) + r * tp(j), beta * tp(j)];
+  const c2 = [j * (j - 1) * tp(j - 2) + 2 * j * r * tp(j - 1) + z2[0] * tp(j), 2 * j * beta * tp(j - 1) + z2[1] * tp(j)];
+  const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+  const pk = kind === 'c' ? 0 : 1;
+  return [mul(c0, E)[pk], mul(c1, E)[pk], mul(c2, E)[pk]];
+}
+const mono = (c, j, a, b, k, aTex, bTex) => ({ c, j, a, b, k, aTex, bTex });
+function evalComp(list, t, ord = 0) {
+  let s = 0;
+  for (const m of list) { const c = cv(m.c); if (c === 0) continue; s += c * basisEval(m.j, m.a, m.b, m.k, t)[ord]; }
+  return s;
+}
+function monoBody(m) {
+  const parts = [];
+  if (m.j === 1) parts.push('t'); else if (m.j > 1) parts.push('t^{' + m.j + '}');
+  if (Math.abs(m.a) > 1e-12) parts.push('e^{' + coefInExp(m.a, m.aTex) + 't}');
+  if (Math.abs(m.b) > 1e-12) parts.push('\\' + (m.k === 'c' ? 'cos' : 'sin') + '(' + coefInExp(m.b, m.bTex) + 't)');
+  return parts.join('\\,');
+}
+function compTex(list) {
+  let out = '';
+  for (const m of list) {
+    const c = cv(m.c);
+    if (Math.abs(c) < 1e-8) continue;
+    if (Math.abs(m.b) < 1e-12 && m.k === 's') continue;
+    const body = monoBody(m);
+    if (typeof m.c === 'object' && m.c.tex && m.c.compound) {
+      out += (out ? ' + ' : '') + '\\left(' + m.c.tex + '\\right)' + body;
+      continue;
+    }
+    const neg = c < 0, mag = Math.abs(c);
+    let ct;
+    if (typeof m.c === 'object' && m.c.tex) ct = m.c.tex.replace(/^-/, '');
+    else ct = texNum(mag);
+    if (body && Math.abs(mag - 1) < 1e-12) ct = '';
+    out += (out ? (neg ? ' - ' : ' + ') : (neg ? '-' : '')) + ct + (ct && body ? '\\,' : '') + body;
+  }
+  return out || '0';
+}
+function mergeMonos(lists, weights) {
+  const map = new Map();
+  lists.forEach((L, i) => L.forEach((m) => {
+    const key = m.j + '|' + m.a.toFixed(10) + '|' + m.b.toFixed(10) + '|' + (Math.abs(m.b) < 1e-12 ? 'c' : m.k);
+    const add = weights[i] * cv(m.c);
+    if (map.has(key)) map.get(key).c += add;
+    else map.set(key, { c: add, j: m.j, a: m.a, b: m.b, k: Math.abs(m.b) < 1e-12 ? 'c' : m.k, aTex: m.aTex, bTex: m.bTex });
+  }));
+  const out = [...map.values()].filter((m) => Math.abs(m.c) > 1e-10);
+  out.sort((p, q) => (q.a - p.a) || (p.b - q.b) || (p.j - q.j) || (p.k < q.k ? -1 : 1));
+  return out;
+}
+const pmat = (a, b) => '\\begin{pmatrix}' + a + '\\\\' + b + '\\end{pmatrix}';
+
+/* ------------------------------------------------------------------ least squares (ridge, column-scaled) */
+function lstsq(M, rhs) {
+  // ridge solve, then two rounds of iterative refinement for accuracy
+  let { x, rank } = lstsq0(M, rhs);
+  for (let it = 0; it < 2; it++) {
+    const r = M.map((row, i) => rhs[i] - row.reduce((s, a, j) => s + a * x[j], 0));
+    const dx = lstsq0(M, r).x; x = x.map((v, j) => v + dx[j]);
+  }
+  return { x, rank };
+}
+function lstsq0(M, rhs) {
+  const n = M[0].length, R = M.length;
+  const sc = new Array(n).fill(0);
+  for (let i = 0; i < R; i++) for (let j = 0; j < n; j++) sc[j] += M[i][j] * M[i][j];
+  for (let j = 0; j < n; j++) sc[j] = Math.sqrt(sc[j]) || 1;
+  const N = Array.from({ length: n }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i < R; i++) for (let a = 0; a < n; a++) {
+    const ma = M[i][a] / sc[a];
+    N[a][n] += ma * rhs[i];
+    for (let b = 0; b < n; b++) N[a][b] += ma * M[i][b] / sc[b];
+  }
+  for (let a = 0; a < n; a++) N[a][a] += 1e-12;
+  let rank = 0;
+  const piv0 = Math.max(...N.map((r, i) => Math.abs(r[i])));
+  for (let col = 0; col < n; col++) {
+    let p = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(N[r][col]) > Math.abs(N[p][col])) p = r;
+    [N[col], N[p]] = [N[p], N[col]];
+    if (Math.abs(N[col][col]) > 1e-9 * piv0) rank++;
+    for (let r = 0; r < n; r++) if (r !== col) {
+      const f = N[r][col] / N[col][col];
+      if (f) for (let c = col; c <= n; c++) N[r][c] -= f * N[col][c];
+    }
+  }
+  return { x: N.map((r, i) => r[n] / r[i] / sc[i]), rank };
+}
+const roundCoef = (v) => { if (Math.abs(v) < 1e-9) return 0; const r = rat(v, 1000) || ratLoose(v); return r && Math.abs(r[0] / r[1] - v) < 1e-6 * Math.max(1, Math.abs(v)) ? r[0] / r[1] : v; };
+function ratLoose(x) { for (let q = 1; q <= 1000; q++) { const p = Math.round(x * q); if (Math.abs(p / q - x) < 1e-6 * Math.max(1, Math.abs(x))) return [p, q]; } return null; }
+
+/* ------------------------------------------------------------------ expression handling (math.js) */
+const RESERVED = new Set(['t', 'k', 'w', 'ω', 'e', 'E', 'pi', 'PI', 'i', 'Infinity', 'NaN', 'tau', 'phi']);
+function num(v) {
+  if (typeof v === 'number') return v;
+  if (v && typeof v.re === 'number') return Math.abs(v.im) < 1e-12 ? v.re : NaN;
+  if (typeof v === 'boolean') return +v;
+  return NaN;
+}
+function parse(str) {
+  const s = (str || '').trim() || '0';
+  const node = math.parse(s.replace(/ω/g, 'w'));
+  return node;
+}
+function compileFn(node, params) {
+  const code = node.compile(); const scope = Object.assign({}, params);
+  return (t) => { scope.t = t; return num(code.evaluate(scope)); };
+}
+function symbolNames(node) {
+  const set = new Set();
+  node.traverse((n, path, parent) => {
+    if (n.isSymbolNode && !(parent && parent.isFunctionNode && path === 'fn') && !RESERVED.has(n.name)) set.add(n.name);
+  });
+  return set;
+}
+function substNode(node, map) {
+  return node.transform((n, path, parent) => {
+    if (n.isSymbolNode && !(parent && parent.isFunctionNode && path === 'fn') && map.has(n.name)) {
+      const v = map.get(n.name); const r = rat(v, 1000);
+      if (r && Math.abs(r[0] / r[1] - v) < 1e-10) return math.parse('(' + (r[1] === 1 ? r[0] : r[0] + '/' + r[1]) + ')');
+      return math.parse('(' + (+v.toPrecision(6)) + ')');
+    }
+    return n;
+  });
+}
+function nodeTex(node, map) {
+  let n = substNode(node, map);
+  try { n = math.simplify(n); } catch (e) { /* keep unsimplified */ }
+  return n.toTex({ parenthesis: 'auto', implicit: 'hide' }).replace(/\\cdot/g, '\\,');
+}
+const paramMap = (P) => new Map([['k', P.k], ['w', P.w]]);
+
+// the exp/trig/poly "atoms" a forcing is built from
+function forcingAtoms(nodes, P) {
+  const rates = new Set([0]), freqs = new Set([0]); let deg = 0;
+  const lin = (argNode) => {
+    const f = compileFn(argNode, P); const a0 = f(0), a1 = f(1), a2 = f(2);
+    if (!isFinite(a0) || Math.abs(a2 - 2 * a1 + a0) > 1e-9) return null;
+    return a1 - a0;
+  };
+  for (const node of nodes) node.traverse((n) => {
+    if (n.isFunctionNode && n.fn && n.args.length === 1) {
+      const nm = n.fn.name, s = lin(n.args[0]);
+      if (s === null) return;
+      if (nm === 'exp') rates.add(+s.toFixed(10));
+      else if (nm === 'cos' || nm === 'sin') freqs.add(+Math.abs(s).toFixed(10));
+      else if (nm === 'cosh' || nm === 'sinh') { rates.add(+s.toFixed(10)); rates.add(+(-s).toFixed(10)); }
+    }
+    if (n.isOperatorNode && n.op === '^') {
+      const [base, ex] = n.args;
+      if (base.isSymbolNode && base.name === 't') { const e = num(ex.evaluate ? compileFn(ex, P)(0) : NaN); if (Number.isInteger(e) && e > 0) deg = Math.max(deg, e); }
+      if (base.isSymbolNode && base.name === 'e') { const s = lin(ex); if (s !== null) rates.add(+s.toFixed(10)); }
+    }
+    if (n.isSymbolNode && n.name === 't') deg = Math.max(deg, 1);
+  });
+  const pairs = [];
+  rates.forEach((r) => freqs.forEach((b) => pairs.push([r, b])));
+  return { pairs, deg: Math.min(deg, 6) };
+}
+function samplePts(n) { const pts = []; for (let i = 0; i < n; i++) pts.push(0.04 + 3.0 * i / (n - 1)); return pts; }
+
+/* Fit unknown linear coefficients so residual R(t,U) == 0.  R returns an array of components. */
+function fitUnknowns(R, unknowns) {
+  const nU = unknowns.length;
+  const pts = samplePts(Math.max(36, nU * 3));
+  const zero = new Array(nU).fill(0);
+  const rows = [], rhs = []; let gsc = 0, bad = false;
+  const C0 = pts.map((t) => R(t, zero));
+  const cols = unknowns.map((_, k) => { const U = zero.slice(); U[k] = 1; return pts.map((t, i) => R(t, U).map((v, c) => v - C0[i][c])); });
+  // linearity check with a random U
+  const Ur = unknowns.map(() => Math.random() * 2 - 1);
+  for (const i of [3, 11, 20]) {
+    const direct = R(pts[i], Ur);
+    direct.forEach((v, c) => {
+      const pred = C0[i][c] + Ur.reduce((s, u, k) => s + u * cols[k][i][c], 0);
+      if (!isFinite(v) || Math.abs(v - pred) > 1e-6 * (1 + Math.abs(v))) bad = true;
+    });
+  }
+  if (bad) return { linear: false };
+  pts.forEach((t, i) => C0[i].forEach((c0, c) => {
+    const row = cols.map((col) => col[i][c]);
+    const s = Math.max(1e-300, Math.abs(c0), ...row.map(Math.abs));
+    rows.push(row.map((v) => v / s)); rhs.push(-c0 / s); gsc += c0 * c0;
+  }));
+  let sol = zero, rank = 0;
+  const relRes = (U) => {
+    let s = 0; pts.forEach((t) => R(t, U).forEach((v) => { s += v * v; }));
+    return Math.sqrt(s / (gsc + 1e-30));
+  };
+  if (nU) { const r = lstsq(rows, rhs); sol = r.x; rank = r.rank; }
+  if (nU && rank < nU) {
+    // coefficients that are not pinned down: set as many as possible to 0 (gives exact, simple values)
+    const solveActive = (act) => { const U = zero.slice(); if (!act.length) return U; const r = lstsq(rows.map((row) => act.map((i) => row[i])), rhs); act.forEach((i, q) => { U[i] = r.x[q]; }); return U; };
+    const target = Math.max(1e-8, relRes(sol) * 10);
+    let active = unknowns.map((_, i) => i);
+    for (let i = nU - 1; i >= 0; i--) {
+      const trial = active.filter((q) => q !== i);
+      if (relRes(solveActive(trial)) < target) active = trial;
+    }
+    sol = solveActive(active);
+  }
+  let U = sol.map(roundCoef), rel = relRes(U);
+  if (!(rel < 1e-7)) { const r2 = relRes(sol); if (r2 < rel) { U = sol; rel = r2; } }
+  U = U.map((v) => (Math.abs(v) < 1e-9 ? 0 : v));
+  return { linear: true, U, rel: gsc < 1e-24 ? (rel * Math.sqrt(gsc + 1e-30)) : rel, rank };
+}
+
+/* ------------------------------------------------------------------ eigen analysis of a 2x2 */
+const COLORS = { saddle: '--accent', node: '--cyan', repeated: '--gold', spiral: '--mint', center: '--plum', degenerate: '--muted' };
+function analyze(A) {
+  const [[a, b], [c, d]] = A;
+  const tr = a + d, det = a * d - b * c, disc = tr * tr - 4 * det;
+  const res = { tr, det, disc, realVecs: [], lines: [] };
+  const lines = res.lines;
+  lines.push('\\operatorname{tr}A = ' + texNum(tr) + ',\\quad \\det A = ' + texNum(det));
+  lines.push('\\Delta = (\\operatorname{tr}A)^2 - 4\\det A = ' + texNum(disc));
+  const pq = (tr === 0 ? '' : (tr > 0 ? ' - ' : ' + ') + (Math.abs(tr) === 1 ? '' : texNum(Math.abs(tr))) + '\\lambda') + (det === 0 ? '' : (det > 0 ? ' + ' : ' - ') + texNum(Math.abs(det)));
+  lines.push('\\lambda^2' + pq + ' = 0');
+  const vt = (v) => pmat(...v.map((x) => (typeof x === 'object' ? x.tex : texNum(x))));
+  if (disc < -EPS) {
+    const al = tr / 2, be = Math.sqrt(-disc) / 2, beT = sqrtTexOf(-disc / 4), alT = texNum(al);
+    const av = [b, al - a], bv = [{ v: be, tex: beT }, null];
+    // v = av + i*bv with bv=[0,be]
+    const X1 = [[mono(av[0], 0, al, be, 'c', null, beT)], [mono(av[1], 0, al, be, 'c', null, beT), mono({ v: -be, tex: '-' + beT }, 0, al, be, 's', null, beT)]];
+    const X2 = [[mono(av[0], 0, al, be, 's', null, beT)], [mono(av[1], 0, al, be, 's', null, beT), mono({ v: be, tex: beT }, 0, al, be, 'c', null, beT)]];
+    res.basis = [X1, X2];
+    lines.push('\\lambda = ' + (Math.abs(al) < 1e-12 ? '' : alT) + ' \\pm ' + (beT === '1' ? '' : beT) + 'i');
+    lines.push('\\vec v = ' + pmat(texNum(av[0]), texNum(av[1])) + ' \\pm i' + pmat('0', beT) + '\\;=\\; \\vec a \\pm i\\,\\vec b');
+    if (Math.abs(al) < 1e-9) { res.kind = 'Center: closed orbits, stable but not asymptotically'; res.color = COLORS.center; }
+    else if (al < 0) { res.kind = 'Spiral sink (stable focus)'; res.color = COLORS.spiral; }
+    else { res.kind = 'Spiral source (unstable focus)'; res.color = COLORS.spiral; }
+    res.alpha = al; res.beta = be;
+  } else if (disc > EPS) {
+    const pairs = [-1, 1].map((sg) => {
+      const lam = surdSum(tr / 2, sg, disc / 4);
+      let v;
+      if (Math.abs(b) > EPS) v = [b, surdSum(tr / 2 - a, sg, disc / 4)];
+      else if (Math.abs(c) > EPS) v = [surdSum(tr / 2 - d, sg, disc / 4), c];
+      else v = Math.abs(a - lam.v) < 1e-9 ? [1, 0] : [0, 1];
+      // scale integer vectors to be primitive
+      const vv = v.map(cv);
+      if (v.every((x) => typeof x === 'number' || !x.compound) && vv.every((x) => rat(x, 100))) {
+        const rs = vv.map((x) => rat(x, 100)); const L = rs.reduce((l, r) => l * r[1] / gcd(l, r[1]), 1);
+        let ints = rs.map((r) => r[0] * L / r[1]); const g = ints.reduce((g, x) => gcd(g, x), 0) || 1;
+        ints = ints.map((x) => x / g); if (ints[0] < 0 || (ints[0] === 0 && ints[1] < 0)) ints = ints.map((x) => -x);
+        v = ints;
+      }
+      return { lam, v };
+    });
+    res.basis = pairs.map(({ lam, v }) => [[mono(v[0], 0, lam.v, 0, 'c', lam.compound || /sqrt/.test(lam.tex) ? lam.tex : null)], [mono(v[1], 0, lam.v, 0, 'c', lam.compound || /sqrt/.test(lam.tex) ? lam.tex : null)]]);
+    pairs.forEach(({ lam, v }, i) => lines.push('\\lambda_' + (i + 1) + ' = ' + lam.tex + ',\\quad \\vec v_' + (i + 1) + ' = ' + vt(v)));
+    res.realVecs = pairs.map((p) => p.v.map(cv));
+    res.lams = pairs.map((p) => p.lam.v);
+    if (Math.abs(det) < 1e-9) { res.kind = 'One zero eigenvalue: a line of equilibria'; res.color = COLORS.degenerate; }
+    else if (det < 0) { res.kind = 'Saddle (unstable)'; res.color = COLORS.saddle; }
+    else if (tr < 0) { res.kind = 'Nodal sink (stable node)'; res.color = COLORS.node; }
+    else { res.kind = 'Nodal source (unstable node)'; res.color = COLORS.node; }
+  } else {
+    const lam = tr / 2; const lt = texNum(lam);
+    const N = [[a - lam, b], [c, d - lam]];
+    const stab = lam < -1e-12 ? 'stable' : lam > 1e-12 ? 'unstable' : 'neutral';
+    if (N.flat().every((x) => Math.abs(x) < 1e-9)) {
+      res.basis = [[[mono(1, 0, lam, 0, 'c')], []], [[], [mono(1, 0, lam, 0, 'c')]]];
+      lines.push('\\lambda = ' + lt + '\\text{ (repeated), every vector is an eigenvector}');
+      res.kind = Math.abs(lam) < 1e-12 ? 'A = 0: every point is an equilibrium' : 'Star node (proper node), ' + stab;
+      res.color = COLORS.repeated;
+    } else {
+      let v = Math.abs(b) > EPS ? [b, lam - a] : [lam - d, c];
+      // generalized eigenvector: N w = v
+      let bi = 0, bj = 0;
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (Math.abs(N[i][j]) > Math.abs(N[bi][bj])) { bi = i; bj = j; }
+      const w = [0, 0]; w[bj] = v[bi] / N[bi][bj];
+      res.basis = [
+        [[mono(v[0], 0, lam, 0, 'c')], [mono(v[1], 0, lam, 0, 'c')]],
+        [[mono(v[0], 1, lam, 0, 'c'), mono(w[0], 0, lam, 0, 'c')], [mono(v[1], 1, lam, 0, 'c'), mono(w[1], 0, lam, 0, 'c')]]];
+      lines.push('\\lambda = ' + lt + '\\text{ (repeated)},\\quad \\vec v = ' + vt(v));
+      lines.push('\\text{one eigenvector only: } (A-\\lambda I)\\vec w = \\vec v,\\;\\; \\vec w = ' + vt(w));
+      res.realVecs = [v];
+      res.kind = Math.abs(lam) < 1e-12 ? 'Repeated zero eigenvalue: a line of equilibria' : 'Degenerate (improper) node, ' + stab;
+      res.color = COLORS.repeated;
+    }
+  }
+  res.evalX = (t, ord = 0) => res.basis.map((X) => [evalComp(X[0], t, ord), evalComp(X[1], t, ord)]);  // [X1, X2]
+  return res;
+}
+
+/* ------------------------------------------------------------------ plotting */
+function tok() {
+  const s = getComputedStyle(document.documentElement);
+  const g = (n) => s.getPropertyValue(n).trim();
+  return { plot: g('--plot'), grid: g('--grid'), axis: g('--axis'), fg: g('--fg'), muted: g('--muted'), accent: g('--accent'),
+    cyan: g('--cyan'), gold: g('--gold'), mint: g('--mint'), plum: g('--plum'), get: g };
+}
+function niceStep(span, n) {
+  const raw = span / Math.max(1, n); const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+class Plot {
+  constructor(canvas, redraw) {
+    this.c = canvas; this.ctx = canvas.getContext('2d'); this.redraw = redraw;
+    this.pl = 40; this.pr = 12; this.pt = 30; this.pb = 26;
+    new ResizeObserver(() => this.resize()).observe(canvas);
+  }
+  resize() {
+    const r = this.c.getBoundingClientRect(); if (!r.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    this.W = r.width; this.H = r.height;
+    this.c.width = Math.round(r.width * dpr); this.c.height = Math.round(r.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.redraw) this.redraw();
+  }
+  ready() { return this.W > 0; }
+  win(x0, x1, y0, y1) { this.x0 = x0; this.x1 = x1; this.y0 = y0; this.y1 = y1; if (x1 - x0 < 1e-12) this.x1 = x0 + 1; if (y1 - y0 < 1e-12) { this.y0 -= 0.5; this.y1 += 0.5; } }
+  square(cx, cy, R) {
+    const w = this.W - this.pl - this.pr, h = this.H - this.pt - this.pb; const s = Math.min(w, h) / (2 * R);
+    this.win(cx - w / (2 * s), cx + w / (2 * s), cy - h / (2 * s), cy + h / (2 * s));
+  }
+  X(x) { return this.pl + (x - this.x0) / (this.x1 - this.x0) * (this.W - this.pl - this.pr); }
+  Y(y) { return this.pt + (this.y1 - y) / (this.y1 - this.y0) * (this.H - this.pt - this.pb); }
+  invX(px) { return this.x0 + (px - this.pl) / (this.W - this.pl - this.pr) * (this.x1 - this.x0); }
+  invY(py) { return this.y1 - (py - this.pt) / (this.H - this.pt - this.pb) * (this.y1 - this.y0); }
+  begin(T, xl, yl) {
+    const g = this.ctx; this.T = T;
+    g.clearRect(0, 0, this.W, this.H); g.fillStyle = T.plot; g.fillRect(0, 0, this.W, this.H);
+    const sx = niceStep(this.x1 - this.x0, (this.W - this.pl - this.pr) / 70), sy = niceStep(this.y1 - this.y0, (this.H - this.pt - this.pb) / 45);
+    g.lineWidth = 1; g.font = '10px ' + getComputedStyle(document.body).getPropertyValue('--f-mono'); g.fillStyle = T.muted;
+    const fmt = (v, s) => { const d = Math.max(0, -Math.floor(Math.log10(s) + 1e-9)); return Math.abs(v) < s / 2 ? '0' : v.toFixed(d); };
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    for (let x = Math.ceil(this.x0 / sx) * sx; x <= this.x1 + 1e-9; x += sx) {
+      const px = this.X(x); g.strokeStyle = T.grid; g.beginPath(); g.moveTo(px, this.pt); g.lineTo(px, this.H - this.pb); g.stroke();
+      g.fillText(fmt(x, sx), px, this.H - this.pb + 5);
+    }
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (let y = Math.ceil(this.y0 / sy) * sy; y <= this.y1 + 1e-9; y += sy) {
+      const py = this.Y(y); g.strokeStyle = T.grid; g.beginPath(); g.moveTo(this.pl, py); g.lineTo(this.W - this.pr, py); g.stroke();
+      g.fillText(fmt(y, sy), this.pl - 5, py);
+    }
+    g.strokeStyle = T.axis; g.lineWidth = 1.2;
+    if (this.y0 < 0 && this.y1 > 0) { g.beginPath(); g.moveTo(this.pl, this.Y(0)); g.lineTo(this.W - this.pr, this.Y(0)); g.stroke(); }
+    if (this.x0 < 0 && this.x1 > 0) { g.beginPath(); g.moveTo(this.X(0), this.pt); g.lineTo(this.X(0), this.H - this.pb); g.stroke(); }
+    g.fillStyle = T.fg; g.font = 'italic 12px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    g.textAlign = 'right'; g.textBaseline = 'bottom'; if (xl) g.fillText(xl, this.W - this.pr - 2, this.H - this.pb - 3);
+    g.textAlign = 'left'; g.textBaseline = 'top'; if (yl) g.fillText(yl, this.pl + 4, this.pt + 2);
+    g.save(); g.beginPath(); g.rect(this.pl, this.pt, this.W - this.pl - this.pr, this.H - this.pt - this.pb); g.clip();
+  }
+  end() { this.ctx.restore(); }
+  line(xs, ys, color, width = 2, dash = null, alpha = 1) {
+    const g = this.ctx; g.save(); g.strokeStyle = color; g.lineWidth = width; g.globalAlpha = alpha; if (dash) g.setLineDash(dash);
+    g.beginPath(); let pen = false;
+    const lim = 1e5;
+    for (let i = 0; i < xs.length; i++) {
+      const px = this.X(xs[i]), py = this.Y(ys[i]);
+      if (!isFinite(px) || !isFinite(py) || Math.abs(px) > lim || Math.abs(py) > lim) { pen = false; continue; }
+      if (pen) g.lineTo(px, py); else { g.moveTo(px, py); pen = true; }
+    }
+    g.stroke(); g.restore();
+  }
+  seg(x0, y0, x1, y1, color, width = 1, dash = null) { this.line([x0, x1], [y0, y1], color, width, dash); }
+  dot(x, y, r, color, ring) {
+    const g = this.ctx, px = this.X(x), py = this.Y(y); if (!isFinite(px + py)) return;
+    g.beginPath(); g.arc(px, py, r, 0, 2 * Math.PI); g.fillStyle = color; g.fill();
+    if (ring) { g.strokeStyle = ring; g.lineWidth = 1.5; g.stroke(); }
+  }
+  ring(x, y, r, color, width = 1.6) {
+    const g = this.ctx, px = this.X(x), py = this.Y(y); if (!isFinite(px + py)) return;
+    g.beginPath(); g.arc(px, py, r, 0, 2 * Math.PI); g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  }
+  cross(x, y, r, color) {
+    const g = this.ctx, px = this.X(x), py = this.Y(y); g.strokeStyle = color; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(px - r, py - r); g.lineTo(px + r, py + r); g.moveTo(px - r, py + r); g.lineTo(px + r, py - r); g.stroke();
+  }
+  arrowPx(px, py, ux, uy, len, color, width = 1.2, head = 4) {
+    const g = this.ctx; const ax = px - ux * len / 2, ay = py - uy * len / 2, bx = px + ux * len / 2, by = py + uy * len / 2;
+    g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by);
+    const an = Math.atan2(uy, ux);
+    g.moveTo(bx, by); g.lineTo(bx - head * Math.cos(an - 0.45), by - head * Math.sin(an - 0.45));
+    g.moveTo(bx, by); g.lineTo(bx - head * Math.cos(an + 0.45), by - head * Math.sin(an + 0.45)); g.stroke();
+  }
+  field(F, n, color, alpha = 0.55) {     // normalized arrows on an n-column grid
+    const g = this.ctx; g.save(); g.globalAlpha = alpha;
+    const w = this.W - this.pl - this.pr, h = this.H - this.pt - this.pb; const cell = w / n; const m = Math.max(2, Math.round(h / cell));
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const px = this.pl + (i + 0.5) * cell, py = this.pt + (j + 0.5) * (h / m);
+      const x = this.invX(px), y = this.invY(py); const [vx, vy] = F(x, y);
+      const sx = vx / (this.x1 - this.x0) * w, sy = -vy / (this.y1 - this.y0) * h; const L = Math.hypot(sx, sy);
+      if (!(L > 1e-12)) continue;
+      this.arrowPx(px, py, sx / L, sy / L, Math.min(cell, h / m) * 0.62, color);
+    }
+    g.restore();
+  }
+  legend(items) {
+    const g = this.ctx; g.save(); g.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--f-body');
+    let x = this.W - this.pr - 8; g.textBaseline = 'middle';
+    const y = 14;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i]; const tw = g.measureText(it.label).width;
+      x -= tw; g.fillStyle = this.T.muted; g.textAlign = 'left'; g.fillText(it.label, x, y);
+      x -= 22; g.strokeStyle = it.color; g.lineWidth = 2; if (it.dash) g.setLineDash(it.dash); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 16, y); g.stroke(); g.setLineDash([]);
+      x -= 14;
+    }
+    g.restore();
+  }
+}
+
+/* ------------------------------------------------------------------ numerical integration */
+function integrate(A, gF, X0, T, n = 1600) {
+  const dt = T / n; let x = X0[0], y = X0[1];
+  const ts = [0], xs = [x], ys = [y];
+  const F = (t, x, y) => { const g = gF(t); return [A[0][0] * x + A[0][1] * y + g[0], A[1][0] * x + A[1][1] * y + g[1]]; };
+  for (let i = 0; i < n; i++) {
+    const t = i * dt;
+    const k1 = F(t, x, y), k2 = F(t + dt / 2, x + dt / 2 * k1[0], y + dt / 2 * k1[1]);
+    const k3 = F(t + dt / 2, x + dt / 2 * k2[0], y + dt / 2 * k2[1]), k4 = F(t + dt, x + dt * k3[0], y + dt * k3[1]);
+    x += dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]); y += dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+    if (!isFinite(x) || !isFinite(y) || Math.abs(x) > 1e9 || Math.abs(y) > 1e9) break;
+    ts.push(t + dt); xs.push(x); ys.push(y);
+  }
+  return { ts, xs, ys };
+}
+function streamlines(P, A, color) {
+  const R = Math.max(P.x1 - P.x0, P.y1 - P.y0); const ds = R / 90;
+  const f = (x, y) => [A[0][0] * x + A[0][1] * y, A[1][0] * x + A[1][1] * y];
+  const unit = (x, y) => { const [u, v] = f(x, y); const L = Math.hypot(u, v); return L < 1e-12 ? null : [u / L, v / L]; };
+  const n = 7;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const sx = P.x0 + (i + 0.5 + (j % 2) * 0.25) / n * (P.x1 - P.x0), sy = P.y0 + (j + 0.5) / n * (P.y1 - P.y0);
+    for (const dir of [1, -1]) {
+      const xs = [sx], ys = [sy]; let x = sx, y = sy;
+      for (let s = 0; s < 70; s++) {
+        const u1 = unit(x, y); if (!u1) break;
+        const u2 = unit(x + dir * u1[0] * ds / 2, y + dir * u1[1] * ds / 2); if (!u2) break;
+        x += dir * u2[0] * ds; y += dir * u2[1] * ds;
+        if (x < P.x0 - R * 0.1 || x > P.x1 + R * 0.1 || y < P.y0 - R * 0.1 || y > P.y1 + R * 0.1) break;
+        xs.push(x); ys.push(y);
+      }
+      P.line(xs, ys, color, 1, null, 0.45);
+    }
+    const u = unit(sx, sy);
+    if (u) { const sxp = u[0] / (P.x1 - P.x0), syp = -u[1] / (P.y1 - P.y0); const L = Math.hypot(sxp, syp); P.ctx.save(); P.ctx.globalAlpha = 0.7; P.arrowPx(P.X(sx), P.Y(sy), sxp / L, syp / L, 9, color, 1.3, 5); P.ctx.restore(); }
+  }
+}
+
+/* ------------------------------------------------------------------ slider rows */
+function sliderRow(host, id, label, min, max, step, value, onChange) {
+  const row = document.createElement('div'); row.className = 'srow';
+  row.innerHTML = '<label for="' + id + '">' + label + '</label><input type="range" id="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '">' +
+    '<input type="number" id="' + id + 'N" step="' + step + '" value="' + value + '" aria-label="' + label + ' value">';
+  host.appendChild(row);
+  const r = row.children[1], nb = row.children[2];
+  const api = {
+    get: () => parseFloat(nb.value) || 0,
+    set: (v) => {
+      v = +(+v).toFixed(6);
+      if (v < +r.min) r.min = Math.floor(v); if (v > +r.max) r.max = Math.ceil(v);
+      r.value = v; nb.value = v;
+    },
+  };
+  r.addEventListener('input', () => { nb.value = r.value; onChange(); });
+  nb.addEventListener('input', () => { const v = parseFloat(nb.value); if (isFinite(v)) { if (v < +r.min) r.min = Math.floor(v); if (v > +r.max) r.max = Math.ceil(v); r.value = v; onChange(); } });
+  return api;
+}
+
+/* ================================================================== SYSTEM TAB */
+/* ================================================================== RESONANCE */
+function eigList(A) {
+  const [[a, b], [c, d]] = A; const tr = a + d, det = a * d - b * c, disc = tr * tr - 4 * det;
+  if (disc < -EPS) { const al = tr / 2, be = Math.sqrt(-disc) / 2; return [{ re: al, im: be, alg: 1, jordan: 1 }, { re: al, im: -be, alg: 1, jordan: 1 }]; }
+  if (disc > EPS) { const s = Math.sqrt(disc) / 2; return [{ re: tr / 2 - s, im: 0, alg: 1, jordan: 1 }, { re: tr / 2 + s, im: 0, alg: 1, jordan: 1 }]; }
+  const lam = tr / 2; const star = [a - lam, b, c, d - lam].every((x) => Math.abs(x) < 1e-9);
+  return [{ re: lam, im: 0, alg: 2, jordan: star ? 1 : 2, star }];
+}
+function rootList(m, b, c) {
+  const disc = b * b - 4 * m * c;
+  if (disc < -EPS) { const al = -b / (2 * m), be = Math.sqrt(-disc) / (2 * m); return [{ re: al, im: be, alg: 1, jordan: 1 }, { re: al, im: -be, alg: 1, jordan: 1 }]; }
+  if (disc > EPS) { const s = Math.sqrt(disc) / (2 * m); return [{ re: -b / (2 * m) - s, im: 0, alg: 1, jordan: 1 }, { re: -b / (2 * m) + s, im: 0, alg: 1, jordan: 1 }]; }
+  return [{ re: -b / (2 * m), im: 0, alg: 2, jordan: 2 }];
+}
+// the exponents z = a ± bi actually present in the forcing (with the polynomial degree on each)
+function forcingSpectrum(f, nodes, P, ncomp) {
+  const E = toETP(f, nodes, P, ncomp); if (!E) return null;
+  const map = new Map();
+  E.flat().forEach((q) => { if (Math.abs(cv(q.c)) < 1e-9) return; const key = q.a.toFixed(8) + '|' + Math.abs(q.b).toFixed(8);
+    const cur = map.get(key); if (!cur || q.j > cur.deg) map.set(key, { re: q.a, im: Math.abs(q.b), deg: q.j }); });
+  return [...map.values()];
+}
+function matchSpectrum(spec, eigs) {
+  return spec.map((z) => {
+    let best = null, dist = Infinity;
+    eigs.forEach((e) => { const dd = Math.hypot(z.re - e.re, z.im - Math.abs(e.im)); if (dd < dist) { dist = dd; best = e; } });
+    return { z, eig: best, dist, hit: dist < 1e-6 };
+  });
+}
+function resolventNorm(A, x, y) {          // || (zI - A)^{-1} ||_2 with z = x + iy
+  const a = A[0][0], b = A[0][1], c = A[1][0], d = A[1][1];
+  const za = [x - a, y], zd = [x - d, y];
+  const det = [za[0] * zd[0] - za[1] * zd[1] - b * c, za[0] * zd[1] + za[1] * zd[0]];
+  const dm2 = det[0] * det[0] + det[1] * det[1];
+  const F2 = zd[0] * zd[0] + zd[1] * zd[1] + b * b + c * c + za[0] * za[0] + za[1] * za[1];
+  const s2 = (F2 + Math.sqrt(Math.max(0, F2 * F2 - 4 * dm2))) / 2;
+  return Math.sqrt(s2 / dm2);
+}
+function envelopeOf(comps) {               // leading growth term C t^j e^{a t} of a particular solution
+  let best = null;
+  comps.forEach((L) => L.forEach((q) => { if (Math.abs(cv(q.c)) < 1e-9) return;
+    if (!best || q.a > best.a + 1e-9 || (Math.abs(q.a - best.a) < 1e-9 && q.j > best.j)) best = { a: q.a, j: q.j }; }));
+  if (!best || best.j < 1) return null;
+  const amps = comps.map((L) => { let s2 = 0; L.forEach((q) => { if (Math.abs(q.a - best.a) < 1e-9 && q.j === best.j) s2 += cv(q.c) ** 2; }); return Math.sqrt(s2); });
+  return { a: best.a, j: best.j, amps, f: (t, i) => amps[i] * Math.pow(t, best.j) * Math.exp(best.a * t) };
+}
+const zTex = (re, im) => {
+  const r = Math.abs(re) < 1e-12 ? '' : texNum(re);
+  if (Math.abs(im) < 1e-12) return r || '0';
+  const it = (Math.abs(Math.abs(im) - 1) < 1e-12 ? '' : texNum(Math.abs(im))) + 'i';
+  return r ? r + ' \\pm ' + it : '\\pm ' + it;
+};
+const tPow = (k) => (k === 0 ? '1' : k === 1 ? 't' : 't^{' + k + '}');
+const Ki = (t) => K(t, false);
+function resonanceVerdict(el, model, isScalar) {
+  el.className = 'verdict';
+  const sym = isScalar ? 'r' : '\\lambda', what = isScalar ? 'characteristic root' : 'eigenvalue';
+  if (model.zeroForce) { el.innerHTML = '<p class="vt">No forcing</p><p>With no forcing there is nothing to resonate.</p>'; return; }
+  if (!model.spec) { el.innerHTML = '<p class="vt">Can’t check this forcing</p><p>The resonance check needs forcing built from exponentials, sines, cosines and polynomials.</p>'; return; }
+  const hits = model.res.filter((r) => r.hit);
+  const extra = model.autoH && model.autoH.ok ? model.autoH.extra : null;
+  if (hits.length) {
+    const h = hits[0], e = h.eig, k = extra;
+    el.classList.add('hit');
+    let out = '<p class="vt">Resonance' + (k ? ': the particular solution needs an extra ' + (k === 1 ? 't' : 't²') : '') + '</p>';
+    out += '<p>The forcing contains ' + Ki((h.z.deg ? tPow(h.z.deg) + '\\,' : '') + 'e^{zt}') + ' with ' + Ki('z = ' + zTex(h.z.re, h.z.im)) +
+      (h.z.im > 0 ? ' (that is ' + Ki((Math.abs(h.z.re) > 1e-12 ? 'e^{' + texNum(h.z.re) + 't}' : '') + '\\cos, \\sin(' + texNum(h.z.im) + 't)') + ')' : '') +
+      ', the same rate as the ' + what + ' ' + Ki(sym + ' = ' + zTex(e.re, e.im)) + '. The forcing pushes exactly at one of the system’s own modes.</p>';
+    if (e.alg === 2 && e.jordan === 2) {
+      out += '<p><b>' + (isScalar ? 'Double root.' : 'Repeated eigenvalue with only one eigenvector.') + '</b> The homogeneous solutions are already ' + Ki('e^{' + sym + ' t}') + ' and ' + Ki('t\\,e^{' + sym + ' t}') +
+        ', so a forcing at this rate can push the particular solution up to ' + Ki('t^2 e^{' + sym + ' t}') + '. This is the strongest resonance a 2×2 system can have (a double pole of the gain).' +
+        (isScalar ? ' In system form a double root is always a repeated eigenvalue with only one eigenvector.' : '') + '</p>';
+      if (!isScalar && k === 1) out += '<p>Here the forcing only pushes along the eigenvector, so it excites one level of the chain and ' + Ki('t\\,e^{\\lambda t}') + ' is enough. Point it along the generalized eigenvector to get the full ' + Ki('t^2') + '.</p>';
+    } else if (e.alg === 2) {
+      out += '<p><b>Repeated eigenvalue with two eigenvectors</b> (A = λI). It acts like two separate simple modes, so one factor of t is the most you get: ' + Ki('t\\,e^{\\lambda t}') + '. Compare with the one-eigenvector example to see the t² case.</p>';
+    } else {
+      out += '<p><b>Simple ' + what + '.</b> The forcing term already solves the homogeneous equation, so the particular solution picks up one factor of t: ' + Ki('t\\,e^{' + sym + ' t}') + '.</p>';
+    }
+    if (k !== null && k >= 1) {
+      const al = e.re;
+      out += '<p>Growth of the resonant term: ' + Ki('\\sim ' + tPow(k + h.z.deg) + (Math.abs(al) > 1e-12 ? '\\,e^{' + texNum(al) + 't}' : '')) + '. ' +
+        (Math.abs(al) < 1e-12 ? 'With no decay this grows without bound.' : al < 0 ? 'It still decays eventually, but the extra power of t delays the decay and raises the hump.' : 'On top of the exponential growth, the power of t makes it faster.') + '</p>';
+    }
+    el.innerHTML = out; return;
+  }
+  // not resonant: nearest
+  let best = model.res[0]; model.res.forEach((r) => { if (r.dist < best.dist) best = r; });
+  if (!best) { el.innerHTML = '<p class="vt">No resonance</p>'; return; }
+  const G = model.gain(best.z.re, best.z.im);
+  const near = best.dist < 0.25 * Math.max(1, Math.hypot(best.eig.re, best.eig.im));
+  if (near) el.classList.add('near');
+  el.innerHTML = '<p class="vt">' + (near ? 'Near resonance' : 'No resonance') + '</p><p>The forcing rate ' + Ki('z = ' + zTex(best.z.re, best.z.im)) + ' is ' + Ki('|z - ' + sym + '| \\approx ' + dec(best.dist)) +
+    ' from the nearest ' + what + ' ' + Ki(sym + ' = ' + zTex(best.eig.re, best.eig.im)) + '. The gain there is about <b>' + dec(G) + '</b>.</p>' +
+    (near && Math.abs(best.eig.re) < 0.05 && best.z.im > 0 ? '<p>Close to an undamped mode, expect <b>beats</b>: a slow envelope of frequency about ' + Ki('|\\omega - \\beta|/2 \\approx ' + dec(Math.abs(best.z.im - Math.abs(best.eig.im)) / 2)) + '.</p>' : '') +
+    '<p>Slide ω, the rate in g(t), or the coefficients until the ring sits on the ×. The gain grows like ' + Ki('1/|z-' + sym + '|') + (best.eig.jordan === 2 ? ', or ' + Ki('1/|z-' + sym + '|^2') + ' here because of the repeated ' + what : '') + '.</p>';
+}
+function drawLandscape(P, T, model) {
+  const eigs = model.eigs, spec = model.spec || [];
+  let R = 1.5;
+  eigs.forEach((e) => { R = Math.max(R, Math.abs(e.re) * 1.45, Math.abs(e.im) * 1.45); });
+  spec.forEach((z) => { R = Math.max(R, Math.abs(z.re) * 1.45, Math.abs(z.im) * 1.45); });
+  R = Math.min(R, 40);
+  P.square(0, 0, R); P.begin(T, 'Re z', 'Im z');
+  const g = P.ctx, w = P.W - P.pl - P.pr, h = P.H - P.pt - P.pb, cs = 4, nx = Math.ceil(w / cs), ny = Math.ceil(h / cs);
+  const V = new Float64Array(nx * ny); let lo = Infinity;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let v = Math.log10(model.gain(P.invX(P.pl + (i + 0.5) * cs), P.invY(P.pt + (j + 0.5) * cs)));
+    if (!isFinite(v)) v = 12; V[j * nx + i] = v; if (v < lo) lo = v;
+  }
+  g.save(); g.fillStyle = T.accent;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const tt = Math.max(0, Math.min(1, (V[j * nx + i] - lo) / 2.6)); g.globalAlpha = 0.03 + 0.8 * tt * tt;
+    g.fillRect(P.pl + i * cs, P.pt + j * cs, cs, cs);
+  }
+  g.fillStyle = T.fg; g.globalAlpha = 0.45;            // level curves every half decade
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const f = Math.floor(V[j * nx + i] * 2);
+    if (f !== Math.floor(V[j * nx + i + 1] * 2) || f !== Math.floor(V[(j + 1) * nx + i] * 2)) g.fillRect(P.pl + (i + 1) * cs - 0.6, P.pt + (j + 1) * cs - 0.6, 1.2, 1.2);
+  }
+  g.restore();
+  P.seg(0, P.y0, 0, P.y1, T.cyan, 1, [5, 4]);
+  eigs.forEach((e) => { P.cross(e.re, e.im, 6, T.gold); if (e.alg === 2) { P.ring(e.re, e.im, 10, T.gold); if (e.jordan === 2) P.ring(e.re, e.im, 14, T.gold); } });
+  spec.forEach((z) => (z.im > 1e-12 ? [z.im, -z.im] : [0]).forEach((y) => P.ring(z.re, y, 7, T.cyan, 2)));
+  model.res && model.res.filter((r) => r.hit).forEach((r) => (r.z.im > 1e-12 ? [r.z.im, -r.z.im] : [0]).forEach((y) => { P.ring(r.z.re, y, 19, T.accent, 3); P.ring(r.z.re, y, 24, T.accent, 1); }));
+  P.end();
+}
+// how many extra powers of t the particular solution really needed, compared with the forcing
+function fixExtra(model, comps) {
+  if (!model.autoH || !model.autoH.ok || !model.spec) return;
+  let k = 0;
+  comps.forEach((L) => L.forEach((q) => {
+    if (Math.abs(cv(q.c)) < 1e-9) return;
+    const z = model.spec.find((z) => Math.abs(z.re - q.a) < 1e-8 && Math.abs(z.im - Math.abs(q.b)) < 1e-8);
+    if (z) k = Math.max(k, q.j - z.deg);
+  }));
+  model.autoH.extra = k;
+}
+function waveCap(id, base, model) {
+  const hit = model.res && model.res.some((r) => r.hit);
+  const k = model.autoH && model.autoH.ok ? model.autoH.extra : 0;
+  $(id).innerHTML = base + (hit ? '<span class="pill">Resonance' + (k ? ' · extra ' + (k === 1 ? 't' : 't²') : '') + '</span>' : '');
+}
+
+const SYS_PRESETS = [
+  { name: 'Forced spiral sink: cos forcing', A: [[-1, 2], [-2, -1]], g: ['k*cos(w*t)', '0'], k: 2, w: 1, x0: 1, y0: 0, T: 15,
+    p: ['a1*cos(w*t) + b1*sin(w*t)', 'a2*cos(w*t) + b2*sin(w*t)'] },
+  { name: 'Saddle with exponential + polynomial forcing', A: [[1, 1], [4, 1]], g: ['exp(2*t)', 't'], k: 1, w: 1, x0: 1, y0: -1.5, T: 3,
+    p: ['a*exp(2*t) + b*t + c', 'd*exp(2*t) + f*t + h'] },
+  { name: 'Center driven at its own frequency (resonance)', A: [[0, 1], [-4, 0]], g: ['0', 'k*cos(w*t)'], k: 1, w: 2, x0: 1, y0: 0, T: 30,
+    p: ['a*cos(w*t) + b*sin(w*t)', 'c*cos(w*t) + d*sin(w*t)'] },
+  { name: 'Resonance, repeated λ = −1/2 with ONE eigenvector (t²)', A: [[-0.5, 1], [0, -0.5]], g: ['exp(-t/2)', 'exp(-t/2)'], k: 1, w: 1, x0: 0, y0: 0, T: 20,
+    p: ['(a*t^2 + b*t + c)*exp(-t/2)', '(d*t^2 + f*t + h)*exp(-t/2)'] },
+  { name: 'Resonance, repeated λ = −1/2 with TWO eigenvectors (only t)', A: [[-0.5, 0], [0, -0.5]], g: ['exp(-t/2)', 'exp(-t/2)'], k: 1, w: 1, x0: 0, y0: 0, T: 20,
+    p: ['a*t*exp(-t/2)', 'b*t*exp(-t/2)'] },
+  { name: 'Center forced near its frequency (beats)', A: [[0, 1], [-4, 0]], g: ['0', 'k*cos(w*t)'], k: 1, w: 1.8, x0: 0, y0: 0, T: 60,
+    p: ['a*cos(w*t) + b*sin(w*t)', 'c*cos(w*t) + d*sin(w*t)'] },
+  { name: 'Degenerate node with constant forcing', A: [[-2, 1], [-1, 0]], g: ['1', '2'], k: 1, w: 1, x0: 2, y0: -2, T: 10, p: ['p', 'q'] },
+  { name: 'Unforced: x′ = Ax (original explorer)', A: [[0, 1], [-1, 0]], g: ['0', '0'], k: 1, w: 1, x0: 0.5, y0: 0, T: 8, p: ['', ''] },
+];
+const S = { names: ['x', 'y'], reveal: false, playing: false, link: null };
+const sys = {};
+function buildSystem() {
+  const sel = $('sysPreset');
+  SYS_PRESETS.forEach((p, i) => sel.add(new Option(p.name, i)));
+  const mh = $('sysMat');
+  sys.a = [['a₁₁', 'a₁₂'], ['a₂₁', 'a₂₂']].map((row, i) => row.map((lab, j) => sliderRow(mh, 'sysA' + i + j, lab, -5, 5, 0.1, 0, sysUpdate)));
+  sys.k = sliderRow($('sysKW'), 'sysK', 'k', -5, 5, 0.25, 1, sysUpdate);
+  sys.w = sliderRow($('sysKW'), 'sysW', 'ω (w)', 0, 5, 0.05, 1, sysUpdate);
+  sys.x0 = sliderRow($('sysIC'), 'sysX0', 'x(0)', -5, 5, 0.05, 1, sysUpdate);
+  sys.y0 = sliderRow($('sysIC'), 'sysY0', 'y(0)', -5, 5, 0.05, 0, sysUpdate);
+  sys.T = sliderRow($('sysIC'), 'sysT', 't max', 1, 40, 0.5, 15, sysUpdate);
+  sys.tau = sliderRow($('sysIC'), 'sysTau', 'τ', 0, 15, 0.01, 0, sysDraw);
+  sys.R = sliderRow($('sysDisp'), 'sysR', 'window ±', 0.5, 30, 0.5, 4, () => { $('sysAutoFit').checked = false; sysDraw(); });
+  sys.dens = sliderRow($('sysDisp'), 'sysDens', 'arrows', 8, 30, 1, 17, sysDraw);
+  ['sysG1', 'sysG2', 'sysP1', 'sysP2'].forEach((id) => $(id).addEventListener('input', sysUpdate));
+  ['sysStream', 'sysEigLines', 'sysEq'].forEach((id) => $(id).addEventListener('change', sysDraw));
+  $('sysAutoFit').addEventListener('change', sysDraw);
+  sel.addEventListener('change', () => { if (sel.value === 'link') return; S.link = null; loadSysPreset(SYS_PRESETS[+sel.value]); });
+  $('sysReveal').addEventListener('click', () => { S.reveal = !S.reveal; sysUpdate(); });
+  $('sysPlay').addEventListener('click', () => togglePlay(S, sys, 'sysPlay', sysDraw));
+  $('sysBackBtn').addEventListener('click', () => { location.hash = 'second-order'; });
+  sys.P = new Plot($('sysPhase'), sysDraw); sys.F = new Plot($('sysField'), sysDraw); sys.W = new Plot($('sysWave'), sysDraw);
+  sys.RS = new Plot($('sysRes'), sysDraw); $('sysEnv').addEventListener('change', sysDraw);
+  sys.TD = new Plot($('tdCanvas'), sysDraw); sys.TD.pl = 26; sys.TD.pb = 18; sys.TD.pt = 8; sys.TD.pr = 6;
+  $('sysPhase').addEventListener('click', (e) => {
+    const r = e.target.getBoundingClientRect(); const P = sys.P;
+    sys.x0.set(+P.invX(e.clientX - r.left).toFixed(2)); sys.y0.set(+P.invY(e.clientY - r.top).toFixed(2));
+    $('sysAutoFit').checked = false; sysUpdate();
+  });
+}
+function loadSysPreset(p, link) {
+  S.link = link || null;
+  p.A.forEach((row, i) => row.forEach((v, j) => sys.a[i][j].set(v)));
+  $('sysG1').value = p.g[0]; $('sysG2').value = p.g[1];
+  $('sysP1').value = p.p[0]; $('sysP2').value = p.p[1];
+  sys.k.set(p.k); sys.w.set(p.w); sys.x0.set(p.x0); sys.y0.set(p.y0); sys.T.set(p.T); sys.tau.set(0);
+  S.reveal = false; S.names = link ? ['y', 'y′'] : ['x', 'y'];
+  $('sysAutoFit').checked = true;
+  sysUpdate();
+}
+function togglePlay(st, ui, btnId, draw) {
+  st.playing = !st.playing; $(btnId).textContent = st.playing ? '⏸ Pause' : '▶ Play τ';
+  if (!st.playing) return;
+  let last = performance.now();
+  if (ui.tau.get() >= ui.T.get() - 1e-6) ui.tau.set(0);
+  const stepF = (now) => {
+    if (!st.playing) return;
+    const T = ui.T.get(); let tau = ui.tau.get() + (now - last) / 1000 * T / 8; last = now;
+    if (tau >= T) { tau = T; st.playing = false; $(btnId).textContent = '▶ Play τ'; }
+    ui.tau.set(+tau.toFixed(3)); draw();
+    if (st.playing) requestAnimationFrame(stepF);
+  };
+  requestAnimationFrame(stepF);
+}
+
+let M = null;   // current system model
+function sysUpdate() {
+  const A = sys.a.map((r) => r.map((s) => s.get()));
+  const P = { k: sys.k.get(), w: sys.w.get() }; P['ω'] = P.w;
+  const T = Math.max(0.5, sys.T.get());
+  const tauR = $('sysTau'); tauR.max = T; $('sysTauN').max = T; if (sys.tau.get() > T) sys.tau.set(T);
+  const model = { A, P, T, X0: [sys.x0.get(), sys.y0.get()], err: null };
+  // forcing
+  let gN, gF;
+  try {
+    gN = [parse($('sysG1').value), parse($('sysG2').value)];
+    const f1 = compileFn(gN[0], P), f2 = compileFn(gN[1], P);
+    if (!isFinite(f1(0.3)) || !isFinite(f2(0.3))) throw new Error('forcing must evaluate to a real number');
+    gF = (t) => [f1(t), f2(t)];
+    $('sysG1').classList.remove('err'); $('sysG2').classList.remove('err');
+  } catch (e) {
+    $('sysG1').classList.add('err'); $('sysG2').classList.add('err');
+    gN = [math.parse('0'), math.parse('0')]; gF = () => [0, 0]; model.err = 'Could not read the forcing: ' + e.message;
+  }
+  model.gN = gN; model.gF = gF;
+  model.gZero = samplePts(12).every((t) => { const g = gF(t); return Math.abs(g[0]) < 1e-14 && Math.abs(g[1]) < 1e-14; });
+  model.H = analyze(A);
+  model.num = integrate(A, gF, model.X0, T);
+
+  // particular solution: the student's guess
+  model.guess = null;
+  const gs = [$('sysP1').value.trim(), $('sysP2').value.trim()];
+  if (gs[0] || gs[1]) model.guess = solveGuessSystem(gs.map((s) => s || '0'), A, gF, P);
+  model.autoH = model.gZero ? null : autoParticular(A, gN, gF, P);
+  model.auto = S.reveal ? model.autoH : null;
+  model.eigs = eigList(A); model.zeroForce = model.gZero;
+  model.spec = model.gZero ? [] : forcingSpectrum(gF, gN, P, 2);
+  model.res = model.spec ? matchSpectrum(model.spec, model.eigs) : null;
+  model.gain = (x, y) => resolventNorm(A, x, y);
+  if (model.autoH && model.autoH.ok) fixExtra(model, model.autoH.comps);
+  model.env = model.res && model.res.some((r) => r.hit) && model.autoH && model.autoH.ok ? envelopeOf(model.autoH.comps) : null;
+  let xp = null;
+  if (model.gZero) xp = { f: () => [0, 0], tex: null, zero: true };
+  else if (model.guess && model.guess.ok) xp = model.guess.xp;
+  else if (model.auto && model.auto.ok) xp = model.auto.xp;
+  model.xp = xp;
+  if (xp) {
+    const X = model.H.evalX(0); const p0 = xp.f(0);
+    const r0 = [model.X0[0] - p0[0], model.X0[1] - p0[1]];
+    const D = X[0][0] * X[1][1] - X[1][0] * X[0][1];
+    const c1 = roundCoef((r0[0] * X[1][1] - X[1][0] * r0[1]) / D), c2 = roundCoef((X[0][0] * r0[1] - r0[0] * X[0][1]) / D);
+    model.C = [c1, c2];
+    model.exact = (t) => { const Xs = model.H.evalX(t), p = xp.f(t); return [c1 * Xs[0][0] + c2 * Xs[1][0] + p[0], c1 * Xs[0][1] + c2 * Xs[1][1] + p[1]]; };
+  }
+  M = model;
+  sysCards();
+  sysDraw();
+}
+
+function solveGuessSystem(strs, A, gF, P) {
+  let nodes, dn;
+  try { nodes = strs.map(parse); dn = nodes.map((n) => math.derivative(n, 't')); }
+  catch (e) { return { ok: false, msg: 'Could not read your guess: ' + e.message }; }
+  const unknowns = [...new Set([...symbolNames(nodes[0]), ...symbolNames(nodes[1])])].sort();
+  const gc = nodes.map((n) => n.compile()), dc = dn.map((n) => n.compile());
+  const scope = Object.assign({}, P);
+  const R = (t, U) => {
+    scope.t = t; unknowns.forEach((u, i) => { scope[u] = U[i]; });
+    const x = gc.map((c) => num(c.evaluate(scope))), dx = dc.map((c) => num(c.evaluate(scope))), g = gF(t);
+    return [dx[0] - A[0][0] * x[0] - A[0][1] * x[1] - g[0], dx[1] - A[1][0] * x[0] - A[1][1] * x[1] - g[1]];
+  };
+  return finishGuess(R, unknowns, nodes, P, (U) => {
+    const s2 = Object.assign({}, P); unknowns.forEach((u, i) => { s2[u] = U[i]; });
+    return (t) => { s2.t = t; return gc.map((c) => num(c.evaluate(s2))); };
+  });
+}
+function finishGuess(R, unknowns, nodes, P, makeF) {
+  let fit;
+  try { fit = fitUnknowns(R, unknowns); } catch (e) { return { ok: false, msg: 'Could not evaluate your guess: ' + e.message }; }
+  if (!fit.linear) return { ok: false, msg: 'The unknown coefficients (' + unknowns.join(', ') + ') must appear only as multipliers in front of terms, so that the equations for them are linear.' };
+  const map = paramMap(P); unknowns.forEach((u, i) => map.set(u, fit.U[i]));
+  const coefTex = unknowns.map((u, i) => u.replace(/^([A-Za-z]+)(\d+)$/, '$1_{$2}') + ' = ' + texNum(fit.U[i])).join(',\\;\\; ');
+  if (fit.rel < 1e-6) {
+    let msg = unknowns.length ? 'Your guess works. Solving for the coefficients gives the values below.' : 'Your guess is a solution as written.';
+    if (fit.rank < unknowns.length) msg += ' Some coefficients are not pinned down (part of your guess solves the homogeneous equation), so those were set to make the answer simplest.';
+    const f = makeF(fit.U); const comps = toETP(f, nodes, P, nodes.length);
+    return { ok: true, msg, coefTex, U: fit.U, xp: { f, comps, tex: comps ? comps.map(compTex) : nodes.map((n) => nodeTex(n, map)) } };
+  }
+  const pct = Math.min(100, fit.rel * 100);
+  return { ok: false, coefTex: unknowns.length ? coefTex : '', msg: 'No choice of coefficients works: about ' + (pct < 0.1 ? pct.toExponential(1) : pct.toFixed(1)) +
+    '% of the forcing is left over. The form is missing a term. If part of your guess already solves the homogeneous equation, multiply that part by t.' };
+}
+// re-express a solved guess as a clean sum of t^j e^{at} cos/sin(bt) terms (for display + merging)
+function toETP(f, nodes, P, ncomp) {
+  const { pairs, deg } = forcingAtoms(nodes, P);
+  const basis = [];
+  pairs.forEach(([r, b]) => { for (let j = 0; j <= deg; j++) { basis.push([j, r, b, 'c']); if (b > 0) basis.push([j, r, b, 's']); } });
+  const pts = samplePts(Math.max(30, basis.length * 2));
+  const rows = pts.map((t) => basis.map(([j, r, b, k]) => basisEval(j, r, b, k, t)[0]));
+  const comps = [];
+  for (let c = 0; c < ncomp; c++) {
+    const rhs = pts.map((t) => f(t)[c]);
+    if (!rhs.every(isFinite)) return null;
+    let U = lstsq(rows, rhs).x;
+    // prune negligible terms and refit on what is left, so the coefficients come out clean
+    const mx = Math.max(1e-300, ...U.map(Math.abs));
+    const keep = U.map((u) => Math.abs(u) > 1e-6 * mx);
+    const idx = keep.map((k, i) => (k ? i : -1)).filter((i) => i >= 0);
+    if (idx.length && idx.length < U.length) {
+      const sub = lstsq(rows.map((r) => idx.map((i) => r[i])), rhs).x;
+      U = U.map(() => 0); idx.forEach((i, q) => { U[i] = sub[q]; });
+    }
+    U = U.map(roundCoef);
+    let err = 0, sc = 0;
+    pts.forEach((t, i) => { const v = rows[i].reduce((s, a, q) => s + a * U[q], 0); err += (v - rhs[i]) ** 2; sc += rhs[i] ** 2; });
+    if (sc > 1e-20 && Math.sqrt(err / sc) > 1e-8) return null;
+    comps.push(basis.map(([j, r, b, k], i) => mono(U[i], j, r, b, k)).filter((m) => Math.abs(m.c) > 1e-10));
+  }
+  return comps;
+}
+function autoParticular(A, gN, gF, P) {
+  const { pairs, deg } = forcingAtoms(gN, P);
+  for (let extra = 0; extra <= 2; extra++) {
+    const basis = [];
+    pairs.forEach(([r, b]) => { for (let j = 0; j <= deg + extra; j++) { basis.push([j, r, b, 'c']); if (b > 0) basis.push([j, r, b, 's']); } });
+    const nB = basis.length;
+    const R = (t, U) => {
+      let x = 0, y = 0, dx = 0, dy = 0;
+      basis.forEach(([j, r, b, k], i) => { const [f, f1] = basisEval(j, r, b, k, t); x += U[i] * f; dx += U[i] * f1; y += U[nB + i] * f; dy += U[nB + i] * f1; });
+      const g = gF(t); return [dx - A[0][0] * x - A[0][1] * y - g[0], dy - A[1][0] * x - A[1][1] * y - g[1]];
+    };
+    const unknowns = new Array(2 * nB).fill(0).map((_, i) => 'u' + i);
+    const fit = fitUnknowns(R, unknowns);
+    if (fit.linear && fit.rel < 1e-7) {
+      const comps = [0, 1].map((c) => basis.map(([j, r, b, k], i) => mono(fit.U[c * nB + i], j, r, b, k)).filter((m) => Math.abs(m.c) > 1e-10));
+      return { ok: true, extra, comps, xp: { f: (t) => [evalComp(comps[0], t), evalComp(comps[1], t)], tex: comps.map(compTex), comps } };
+    }
+  }
+  return { ok: false };
+}
+
+function sysCards() {
+  const m = M, H = m.H, n = S.names;
+  $('sysClass').textContent = H.kind; $('sysClass').style.color = 'var(' + H.color + ')';
+  $('sysEig').innerHTML = H.lines.map((l) => '<div>' + K(l, true) + '</div>').join('');
+  resonanceVerdict($('sysResText'), m, false);
+  const X1 = H.basis[0], X2 = H.basis[1];
+  setMath('sysXh', '\\vec X_h(t) = c_1' + pmat(compTex(X1[0]), compTex(X1[1])) + ' + c_2' + pmat(compTex(X2[0]), compTex(X2[1])));
+  // banner
+  $('sysBanner').hidden = !S.link;
+  if (S.link) setMath('sysBannerMath', S.link.tex + ' \\quad\\Longrightarrow\\quad x = y,\\; y = y\'');
+  const gE = toETP(m.gF, m.gN, m.P, 2);
+  const gtex = gE ? gE.map(compTex) : m.gN.map((nd) => nodeTex(nd, paramMap(m.P)));
+  setMath('sysG', '\\vec g(t) = ' + pmat(gtex[0], gtex[1]));
+  const st = $('sysGuessStatus');
+  st.className = 'status';
+  if (m.err) { st.textContent = m.err; st.classList.add('bad'); }
+  else if (m.gZero) { st.textContent = 'No forcing, so the particular solution is 0. The solution is just the homogeneous part.'; }
+  else if (!m.guess) { st.textContent = 'Type a guess for x_p and y_p in the side panel. Leave unknown coefficients as letters.'; }
+  else { st.textContent = m.guess.msg; st.classList.add(m.guess.ok ? 'ok' : 'bad'); }
+  let xpT = '';
+  if (m.guess && m.guess.coefTex) xpT += m.guess.coefTex;
+  if (m.guess && m.guess.ok) xpT += (xpT ? '\\\\[4pt]' : '') + '\\vec X_p(t) = ' + pmat(m.guess.xp.tex[0], m.guess.xp.tex[1]);
+  setMath('sysXp', xpT ? '\\begin{gathered}' + xpT + '\\end{gathered}' : '');
+  $('sysReveal').textContent = S.reveal ? 'Hide the revealed solution' : 'Reveal a particular solution';
+  if (m.auto) {
+    if (m.auto.ok) {
+      $('sysAuto').innerHTML = '<div class="note">Revealed (undetermined coefficients' + (m.auto.extra ? ', with an extra factor of t' + (m.auto.extra > 1 ? '²' : '') + ' because of resonance' : '') +
+        '). Any two particular solutions differ by a homogeneous solution.</div>' + K('\\vec X_p(t) = ' + pmat(m.auto.xp.tex[0], m.auto.xp.tex[1]), true);
+    } else $('sysAuto').innerHTML = '<div class="note">This forcing is not a sum of exponentials, sines, cosines and polynomials, so the app cannot reveal X_p. The plots still use a numerical solution.</div>';
+  } else $('sysAuto').innerHTML = '';
+  // full
+  if (m.xp) {
+    const [c1, c2] = m.C;
+    const homog = [0, 1].map((i) => mergeMonos([X1[i], X2[i]], [c1, c2]));
+    let comps;
+    if (m.xp.zero) comps = homog.map(compTex);
+    else if (m.xp.comps) comps = [0, 1].map((i) => compTex(mergeMonos([homog[i], m.xp.comps[i]], [1, 1])));
+    else comps = [0, 1].map((i) => { const h = compTex(homog[i]); const p = m.xp.tex[i]; return (h === '0' ? '' : h + ' + ') + '\\left(' + p + '\\right)'; });
+    $('sysFull').innerHTML = ['c_1 = ' + texNum(c1) + ',\\quad c_2 = ' + texNum(c2), n[0] + '(t) = ' + comps[0], n[1].replace('′', "'") + '(t) = ' + comps[1]].map((x) => '<div class="mrow">' + K(x, true) + '</div>').join('');
+    $('sysFullNote').textContent = 'The dashed line on the solution wave is this formula, drawn over the numerical solution. They should coincide.';
+  } else {
+    setMath('sysFull', '');
+    $('sysFullNote').textContent = 'Once you have a working particular solution (or reveal one), the constants c₁, c₂ from the initial condition and the full formula appear here. The plots already show the numerical solution.';
+  }
+}
+
+function sysDraw() {
+  if (!M) return;
+  const T = tok(), m = M, A = m.A, n = S.names;
+  const tau = Math.min(sys.tau.get(), m.T);
+  const { ts, xs, ys } = m.num;
+  let it = Math.min(ts.length - 1, Math.round(tau / m.T * 1600));
+  // window
+  if ($('sysAutoFit').checked) {
+    let mx = 0; for (let i = 0; i < xs.length; i++) mx = Math.max(mx, Math.abs(xs[i]), Math.abs(ys[i]));
+    const cap = 8 * Math.max(1, Math.abs(m.X0[0]), Math.abs(m.X0[1]));
+    sys.R.set(+Math.max(1, Math.min(mx * 1.12, cap)).toFixed(1));
+  }
+  const R = Math.max(0.2, sys.R.get());
+  // -------- phase portrait
+  const P = sys.P;
+  if (P.ready()) {
+    P.square(0, 0, R); P.begin(T, n[0], n[1]);
+    if ($('sysStream').checked) streamlines(P, A, T.cyan);
+    if ($('sysEigLines').checked) m.H.realVecs.forEach((v) => { const L = Math.hypot(v[0], v[1]) || 1; const s = 4 * R / L; P.seg(-v[0] * s, -v[1] * s, v[0] * s, v[1] * s, T.gold, 1.6, [7, 5]); });
+    P.line(xs, ys, T.accent, 2.4);
+    P.dot(xs[0], ys[0], 5, T.cyan, T.fg);
+    P.dot(xs[it], ys[it], 5, T.accent, T.fg);
+    P.end();
+  }
+  // -------- field at tau
+  const F = sys.F;
+  if (F.ready()) {
+    const g = m.gF(tau);
+    F.square(0, 0, R); F.begin(T, n[0], n[1]);
+    F.field((x, y) => [A[0][0] * x + A[0][1] * y + g[0], A[1][0] * x + A[1][1] * y + g[1]], Math.round(sys.dens.get()), T.muted, 0.8);
+    F.line(xs, ys, T.accent, 1.2, [3, 4], 0.35);
+    F.line(xs.slice(0, it + 1), ys.slice(0, it + 1), T.accent, 2.4);
+    F.dot(xs[0], ys[0], 5, T.cyan, T.fg); F.dot(xs[it], ys[it], 6, T.accent, T.fg);
+    const det = A[0][0] * A[1][1] - A[0][1] * A[1][0];
+    if ($('sysEq').checked && Math.abs(det) > 1e-9) {
+      const ex = -(A[1][1] * g[0] - A[0][1] * g[1]) / det, ey = -(-A[1][0] * g[0] + A[0][0] * g[1]) / det;
+      F.cross(ex, ey, 6, T.plum);
+    }
+    F.end();
+    $('sysFieldCap').textContent = 'Full field at t = τ = ' + tau.toFixed(2);
+  }
+  // -------- wave
+  const W = sys.W;
+  if (W.ready()) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < xs.length; i++) { lo = Math.min(lo, xs[i], ys[i]); hi = Math.max(hi, xs[i], ys[i]); }
+    const pad = (hi - lo) * 0.08 || 1;
+    W.win(0, m.T, lo - pad, hi + pad); W.begin(T, 't', '');
+    if (m.xp && !m.xp.zero) {
+      const tt = [], px = [], py = []; for (let i = 0; i <= 400; i++) { const t = m.T * i / 400; const p = m.xp.f(t); tt.push(t); px.push(p[0]); py.push(p[1]); }
+      W.line(tt, px, T.mint, 1.4, [2, 3], 0.9); W.line(tt, py, T.mint, 1.4, [2, 3], 0.9);
+    }
+    const envOn = $('sysEnv').checked && m.env;
+    if (envOn) {
+      const ci = m.env.amps[0] >= m.env.amps[1] ? 0 : 1; const tt = [], ee = [];
+      for (let i = 0; i <= 400; i++) { const t = m.T * i / 400; tt.push(t); ee.push(m.env.f(t, ci)); }
+      W.line(tt, ee, T.gold, 1.6, [9, 5]); W.line(tt, ee.map((v) => -v), T.gold, 1.6, [9, 5]);
+    }
+    W.line(ts, xs, T.cyan, 2.2); W.line(ts, ys, T.accent, 2.2);
+    if (m.exact) {
+      const tt = [], ex = [], ey = []; for (let i = 0; i <= 500; i++) { const t = m.T * i / 500; const v = m.exact(t); tt.push(t); ex.push(v[0]); ey.push(v[1]); }
+      W.line(tt, ex, T.fg, 1, [6, 5], 0.8); W.line(tt, ey, T.fg, 1, [6, 5], 0.8);
+    }
+    W.seg(tau, W.y0, tau, W.y1, T.muted, 1, [2, 3]);
+    W.dot(tau, xs[it], 4.5, T.cyan, T.fg); W.dot(tau, ys[it], 4.5, T.accent, T.fg);
+    W.end();
+    const items = [{ label: n[0] + '(t)', color: T.cyan }, { label: n[1] + '(t)', color: T.accent }];
+    if (m.xp && !m.xp.zero) items.push({ label: 'particular part', color: T.mint, dash: [2, 3] });
+    if (m.exact) items.push({ label: 'exact formula', color: T.fg, dash: [6, 5] });
+    if (envOn) items.push({ label: '± resonant growth ~ ' + (m.env.j === 1 ? 't' : 't' + (m.env.j === 2 ? '²' : '^' + m.env.j)) + (Math.abs(m.env.a) > 1e-12 ? '·e^(' + txtNum(m.env.a) + 't)' : ''), color: T.gold, dash: [9, 5] });
+    W.legend(items);
+  }
+  if (sys.RS.ready()) drawLandscape(sys.RS, T, m);
+  waveCap('sysWaveCap', 'Solution wave', m);
+  // -------- trace-determinant plane
+  const D = sys.TD;
+  if (D.ready()) {
+    D.win(-6, 6, -4, 10); D.begin(T, 'tr', 'det');
+    const tt = [], dd = []; for (let i = 0; i <= 100; i++) { const t = -6 + 12 * i / 100; tt.push(t); dd.push(t * t / 4); }
+    D.line(tt, dd, T.gold, 1.5);
+    D.ctx.font = '9px ' + getComputedStyle(document.body).getPropertyValue('--f-body'); D.ctx.fillStyle = T.muted; D.ctx.textAlign = 'center';
+    D.ctx.fillText('saddle', D.X(0), D.Y(-2.5)); D.ctx.fillText('spirals', D.X(0), D.Y(7.5));
+    D.ctx.fillText('nodes', D.X(-4.8), D.Y(3)); D.ctx.fillText('nodes', D.X(4.8), D.Y(3));
+    const tr = m.H.tr, de = m.H.det;
+    D.dot(Math.max(-6, Math.min(6, tr)), Math.max(-4, Math.min(10, de)), 5, T.get(m.H.color), T.fg);
+    D.end();
+  }
+}
+
+/* ================================================================== SECOND ORDER TAB */
+const SO_PRESETS = [
+  { name: 'Damped spring, cosine forcing', m: 1, b: 0.5, c: 4, F: 'k*cos(w*t)', k: 1, w: 1.5, y0: 1, v0: 0, T: 30, p: 'A*cos(w*t) + B*sin(w*t)' },
+  { name: 'Undamped, forced at resonance', m: 1, b: 0, c: 4, F: 'k*cos(w*t)', k: 1, w: 2, y0: 1, v0: 0, T: 30, p: 'A*cos(w*t) + B*sin(w*t)' },
+  { name: 'Undamped, near resonance (beats)', m: 1, b: 0, c: 4, F: 'k*cos(w*t)', k: 1, w: 1.8, y0: 0, v0: 0, T: 60, p: 'A*cos(w*t) + B*sin(w*t)' },
+  { name: 'Critically damped, forced at its double root e^(−t) (t²)', m: 1, b: 2, c: 1, F: 'exp(-t)', k: 1, w: 1, y0: 0, v0: 0, T: 12, p: 'A*exp(-t)' },
+  { name: 'Overdamped, forced at a simple root e^(−t) (only t)', m: 1, b: 3, c: 2, F: 'exp(-t)', k: 1, w: 1, y0: 0, v0: 0, T: 12, p: 'A*exp(-t)' },
+  { name: 'Overdamped, polynomial forcing', m: 1, b: 3, c: 2, F: 't^2', k: 1, w: 1, y0: 0, v0: 1, T: 8, p: 'A*t^2 + B*t + C' },
+];
+const S2 = { reveal: false, playing: false };
+const so = {};
+let M2 = null;
+function buildSecond() {
+  const sel = $('soPreset'); SO_PRESETS.forEach((p, i) => sel.add(new Option(p.name, i)));
+  so.m = sliderRow($('soCoef'), 'soM', 'm', 0.1, 5, 0.05, 1, soUpdate);
+  so.b = sliderRow($('soCoef'), 'soB', 'b', -2, 6, 0.05, 0.5, soUpdate);
+  so.c = sliderRow($('soCoef'), 'soC', 'c', -5, 20, 0.05, 4, soUpdate);
+  so.k = sliderRow($('soKW'), 'soK', 'k', -5, 5, 0.25, 1, soUpdate);
+  so.w = sliderRow($('soKW'), 'soW', 'ω (w)', 0, 6, 0.02, 1.5, soUpdate);
+  so.y0 = sliderRow($('soIC'), 'soY0', 'y(0)', -5, 5, 0.05, 1, soUpdate);
+  so.v0 = sliderRow($('soIC'), 'soV0', 'y′(0)', -5, 5, 0.05, 0, soUpdate);
+  so.T = sliderRow($('soIC'), 'soT', 't max', 2, 80, 1, 30, soUpdate);
+  so.tau = sliderRow($('soIC'), 'soTau', 'τ', 0, 30, 0.01, 0, soDraw);
+  ['soFtxt', 'soPtxt'].forEach((id) => $(id).addEventListener('input', soUpdate));
+  sel.addEventListener('change', () => loadSoPreset(SO_PRESETS[+sel.value]));
+  $('soReveal').addEventListener('click', () => { S2.reveal = !S2.reveal; soUpdate(); });
+  $('soPlay').addEventListener('click', () => togglePlay(S2, so, 'soPlay', soDraw));
+  $('soToSystem').addEventListener('click', openAsSystem);
+  so.RS = new Plot($('soRes'), soDraw); $('soEnv').addEventListener('change', soDraw);
+  so.Wv = new Plot($('soWave'), soDraw); so.Ph = new Plot($('soPhase'), soDraw); so.Am = new Plot($('soAmp'), soDraw);
+}
+function loadSoPreset(p) {
+  so.m.set(p.m); so.b.set(p.b); so.c.set(p.c); $('soFtxt').value = p.F; $('soPtxt').value = p.p;
+  so.k.set(p.k); so.w.set(p.w); so.y0.set(p.y0); so.v0.set(p.v0); so.T.set(p.T); so.tau.set(0); S2.reveal = false;
+  soUpdate();
+}
+function soUpdate() {
+  const m = Math.max(1e-3, so.m.get()), b = so.b.get(), c = so.c.get();
+  const P = { k: so.k.get(), w: so.w.get() }; P['ω'] = P.w;
+  const T = Math.max(1, so.T.get());
+  $('soTau').max = T; $('soTauN').max = T; if (so.tau.get() > T) so.tau.set(T);
+  const model = { m, b, c, P, T, Y0: [so.y0.get(), so.v0.get()], err: null };
+  let FN, Ff;
+  try { FN = parse($('soFtxt').value); Ff = compileFn(FN, P); if (!isFinite(Ff(0.3))) throw new Error('F must evaluate to a real number'); $('soFtxt').classList.remove('err'); }
+  catch (e) { $('soFtxt').classList.add('err'); FN = math.parse('0'); Ff = () => 0; model.err = 'Could not read F(t): ' + e.message; }
+  model.FN = FN; model.Ff = Ff;
+  model.fZero = samplePts(12).every((t) => Math.abs(Ff(t)) < 1e-14);
+  const A = [[0, 1], [-c / m, -b / m]]; model.A = A;
+  const gF = (t) => [0, Ff(t) / m];
+  model.num = integrate(A, gF, model.Y0, T);
+  // homogeneous basis: y1, y2 as monomial lists
+  const disc = b * b - 4 * m * c; model.disc = disc;
+  let y1, y2, rootsTex, kind, color;
+  if (disc > EPS) {
+    const r = [-1, 1].map((sg) => surdSum(-b / (2 * m), sg, disc / (4 * m * m)));
+    const at = (rr) => (rr.compound || /sqrt/.test(rr.tex) ? rr.tex : null);
+    y1 = [mono(1, 0, r[0].v, 0, 'c', at(r[0]))]; y2 = [mono(1, 0, r[1].v, 0, 'c', at(r[1]))];
+    rootsTex = 'r_1 = ' + r[0].tex + ',\\quad r_2 = ' + r[1].tex;
+    kind = c < 0 ? 'Saddle-type: one root is positive, so solutions grow' : b > 0 ? 'Overdamped: no oscillation' : 'Real roots, unstable (negative damping)';
+    color = c < 0 ? COLORS.saddle : COLORS.node;
+  } else if (disc < -EPS) {
+    const al = -b / (2 * m), be = Math.sqrt(-disc) / (2 * m), bt = sqrtTexOf(-disc / (4 * m * m));
+    y1 = [mono(1, 0, al, be, 'c', null, bt)]; y2 = [mono(1, 0, al, be, 's', null, bt)];
+    rootsTex = 'r = ' + (Math.abs(al) < 1e-12 ? '' : texNum(al)) + ' \\pm ' + (bt === '1' ? '' : bt) + 'i';
+    kind = Math.abs(b) < 1e-12 ? 'Undamped: pure oscillation (center)' : b > 0 ? 'Underdamped: decaying oscillation' : 'Negative damping: growing oscillation';
+    color = Math.abs(b) < 1e-12 ? COLORS.center : COLORS.spiral;
+  } else {
+    const r = -b / (2 * m);
+    y1 = [mono(1, 0, r, 0, 'c')]; y2 = [mono(1, 1, r, 0, 'c')];
+    rootsTex = 'r = ' + texNum(r) + '\\text{ (double root)}';
+    kind = 'Critically damped: fastest return without oscillating'; color = COLORS.repeated;
+  }
+  Object.assign(model, { y1, y2, rootsTex, kind, color });
+  // guess
+  model.guess = null;
+  const gs = $('soPtxt').value.trim();
+  if (gs) model.guess = solveGuessScalar(gs, m, b, c, Ff, P);
+  model.autoH = model.fZero ? null : autoScalar(m, b, c, FN, Ff, P);
+  model.auto = S2.reveal ? model.autoH : null;
+  model.eigs = rootList(m, b, c); model.zeroForce = model.fZero;
+  model.spec = model.fZero ? [] : forcingSpectrum((t) => [Ff(t)], [FN], P, 1);
+  model.res = model.spec ? matchSpectrum(model.spec, model.eigs) : null;
+  model.gain = (x, y) => 1 / Math.hypot(m * (x * x - y * y) + b * x + c, 2 * m * x * y + b * y);
+  if (model.autoH && model.autoH.ok) fixExtra(model, [model.autoH.comp]);
+  model.env = model.res && model.res.some((r) => r.hit) && model.autoH && model.autoH.ok ? envelopeOf([model.autoH.comp]) : null;
+  let yp = null;
+  if (model.fZero) yp = { f: () => 0, d: () => 0, zero: true };
+  else if (model.guess && model.guess.ok) yp = model.guess.yp;
+  else if (model.auto && model.auto.ok) yp = model.auto.yp;
+  model.yp = yp;
+  if (yp) {
+    const a11 = evalComp(y1, 0), a12 = evalComp(y2, 0), a21 = evalComp(y1, 0, 1), a22 = evalComp(y2, 0, 1);
+    const r1 = model.Y0[0] - yp.f(0), r2 = model.Y0[1] - yp.d(0); const D = a11 * a22 - a12 * a21;
+    const c1 = roundCoef((r1 * a22 - a12 * r2) / D), c2 = roundCoef((a11 * r2 - r1 * a21) / D);
+    model.C = [c1, c2];
+    model.exact = (t) => c1 * evalComp(y1, t) + c2 * evalComp(y2, t) + yp.f(t);
+  }
+  M2 = model; soCards(); soDraw();
+}
+function solveGuessScalar(str, m, b, c, Ff, P) {
+  let node, d1, d2;
+  try { node = parse(str); d1 = math.derivative(node, 't'); d2 = math.derivative(d1, 't'); }
+  catch (e) { return { ok: false, msg: 'Could not read your guess: ' + e.message }; }
+  const unknowns = [...symbolNames(node)].sort();
+  const c0 = node.compile(), c1 = d1.compile(), c2 = d2.compile();
+  const scope = Object.assign({}, P);
+  const R = (t, U) => { scope.t = t; unknowns.forEach((u, i) => { scope[u] = U[i]; });
+    return [m * num(c2.evaluate(scope)) + b * num(c1.evaluate(scope)) + c * num(c0.evaluate(scope)) - Ff(t)]; };
+  const res = finishGuess(R, unknowns, [node], P, (U) => {
+    const s2 = Object.assign({}, P); unknowns.forEach((u, i) => { s2[u] = U[i]; });
+    return (t) => { s2.t = t; return [num(c0.evaluate(s2)), num(c1.evaluate(s2))]; };
+  });
+  if (res.ok) { const f = res.xp.f; res.yp = { f: (t) => f(t)[0], d: (t) => f(t)[1], tex: res.xp.tex[0], comp: res.xp.comps ? res.xp.comps[0] : null }; }
+  return res;
+}
+function autoScalar(m, b, c, FN, Ff, P) {
+  const { pairs, deg } = forcingAtoms([FN], P);
+  for (let extra = 0; extra <= 2; extra++) {
+    const basis = [];
+    pairs.forEach(([r, be]) => { for (let j = 0; j <= deg + extra; j++) { basis.push([j, r, be, 'c']); if (be > 0) basis.push([j, r, be, 's']); } });
+    const R = (t, U) => { let s = 0; basis.forEach(([j, r, be, k], i) => { const [f, f1, f2] = basisEval(j, r, be, k, t); s += U[i] * (m * f2 + b * f1 + c * f); }); return [s - Ff(t)]; };
+    const fit = fitUnknowns(R, basis.map((_, i) => 'u' + i));
+    if (fit.linear && fit.rel < 1e-7) {
+      const comp = basis.map(([j, r, be, k], i) => mono(fit.U[i], j, r, be, k)).filter((q) => Math.abs(q.c) > 1e-10);
+      return { ok: true, extra, comp, yp: { f: (t) => evalComp(comp, t), d: (t) => evalComp(comp, t, 1), tex: compTex(comp), comp } };
+    }
+  }
+  return { ok: false };
+}
+function forceTex(FN, P) {
+  const f = compileFn(FN, P); const E = toETP((t) => [f(t)], [FN], P, 1);
+  return E ? compTex(E[0]) : nodeTex(FN, paramMap(P));
+}
+function eqTex(m, b, c, FN, P) {
+  const t = (v, s) => (Math.abs(v) < 1e-12 ? '' : (v < 0 ? ' - ' : ' + ') + (Math.abs(Math.abs(v) - 1) < 1e-12 ? '' : texNum(Math.abs(v))) + s);
+  let lhs = (Math.abs(m - 1) < 1e-12 ? '' : texNum(m)) + "y''" + t(b, "y'") + t(c, 'y');
+  return lhs + ' = ' + forceTex(FN, P);
+}
+function soCards() {
+  const q = M2;
+  $('soClass').textContent = q.kind; $('soClass').style.color = 'var(' + q.color + ')';
+  setMath('soChar', '\\begin{gathered}' + eqTex(q.m, q.b, q.c, q.FN, q.P) + '\\\\[3pt] \\text{characteristic: } ' +
+    (Math.abs(q.m - 1) < 1e-12 ? '' : texNum(q.m)) + 'r^2' + (q.b ? (q.b < 0 ? ' - ' : ' + ') + (Math.abs(q.b) === 1 ? '' : texNum(Math.abs(q.b))) + 'r' : '') + (q.c ? (q.c < 0 ? ' - ' : ' + ') + texNum(Math.abs(q.c)) : '') +
+    ' = 0,\\quad \\Delta = b^2 - 4mc = ' + texNum(q.disc) + '\\\\[3pt]' + q.rootsTex + '\\end{gathered}');
+  resonanceVerdict($('soResText'), q, true);
+  setMath('soYh', 'y_h(t) = c_1\\,' + compTex(q.y1) + ' + c_2\\,' + compTex(q.y2));
+  const notes = [];
+  if (q.c > 0) {
+    const w0 = Math.sqrt(q.c / q.m); notes.push('Natural frequency ω₀ = √(c/m) ≈ ' + w0.toFixed(4) + '.');
+    if (q.b > 0) notes.push('Damping ratio ζ = b / (2√(mc)) ≈ ' + (q.b / (2 * Math.sqrt(q.m * q.c))).toFixed(3) + '.');
+    const w = q.P.w;
+    if (Math.abs(q.b) < 1e-12 && /w|ω/.test($('soFtxt').value) && Math.abs(w - w0) < 1e-6) notes.push('ω = ω₀: pure resonance. The particular solution needs a factor of t and grows without bound.');
+    else if (Math.abs(q.b) < 1e-12 && /w|ω/.test($('soFtxt').value) && Math.abs(w - w0) < 0.25 * w0) notes.push('ω is close to ω₀ with no damping: expect beats, with an envelope of frequency |ω − ω₀|/2 ≈ ' + (Math.abs(w - w0) / 2).toFixed(3) + '.');
+  }
+  $('soNote').textContent = notes.join(' ');
+  setMath('soF', 'F(t) = ' + forceTex(q.FN, q.P));
+  const st = $('soGuessStatus'); st.className = 'status';
+  if (q.err) { st.textContent = q.err; st.classList.add('bad'); }
+  else if (q.fZero) st.textContent = 'No forcing, so y_p = 0.';
+  else if (!q.guess) st.textContent = 'Type a guess for y_p in the side panel, with letters for the unknown coefficients.';
+  else { st.textContent = q.guess.msg; st.classList.add(q.guess.ok ? 'ok' : 'bad'); }
+  let t = q.guess && q.guess.coefTex ? q.guess.coefTex : '';
+  if (q.guess && q.guess.ok) t += (t ? '\\\\[4pt]' : '') + 'y_p(t) = ' + q.guess.yp.tex;
+  setMath('soYp', t ? '\\begin{gathered}' + t + '\\end{gathered}' : '');
+  $('soReveal').textContent = S2.reveal ? 'Hide the revealed solution' : 'Reveal a particular solution';
+  if (q.auto) {
+    $('soAuto').innerHTML = q.auto.ok
+      ? '<div class="note">Revealed (undetermined coefficients' + (q.auto.extra ? ', with an extra factor of t' + (q.auto.extra > 1 ? '²' : '') + ' because of resonance' : '') + ').</div>' + K('y_p(t) = ' + q.auto.yp.tex, true)
+      : '<div class="note">This forcing is not built from exponentials, sines, cosines and polynomials, so no y_p can be revealed.</div>';
+  } else $('soAuto').innerHTML = '';
+  if (q.yp) {
+    const [c1, c2] = q.C; const h = mergeMonos([q.y1, q.y2], [c1, c2]);
+    let full;
+    if (q.yp.zero) full = compTex(h);
+    else if (q.yp.comp) full = compTex(mergeMonos([h, q.yp.comp], [1, 1]));
+    else { const ht = compTex(h); full = (ht === '0' ? '' : ht + ' + ') + '\\left(' + q.yp.tex + '\\right)'; }
+    $('soFull').innerHTML = ['c_1 = ' + texNum(c1) + ',\\quad c_2 = ' + texNum(c2), 'y(t) = ' + full].map((x) => '<div class="mrow">' + K(x, true) + '</div>').join('');
+    $('soFullNote').textContent = 'The dashed line on the wave is this formula over the numerical solution.';
+  } else { setMath('soFull', ''); $('soFullNote').textContent = 'Find (or reveal) y_p to see the constants and the full formula. The plots already show the numerical solution.'; }
+}
+function soDraw() {
+  if (!M2) return;
+  const T = tok(), q = M2, { ts, xs, ys } = q.num;
+  const tau = Math.min(so.tau.get(), q.T); const it = Math.min(ts.length - 1, Math.round(tau / q.T * 1600));
+  const W = so.Wv;
+  if (W.ready()) {
+    let lo = Math.min(...xs), hi = Math.max(...xs); const pad = (hi - lo) * 0.08 || 1;
+    W.win(0, q.T, lo - pad, hi + pad); W.begin(T, 't', 'y');
+    if (q.yp && !q.yp.zero) { const tt = [], pp = []; for (let i = 0; i <= 500; i++) { const t = q.T * i / 500; tt.push(t); pp.push(q.yp.f(t)); } W.line(tt, pp, T.mint, 1.5, [2, 3]); }
+    const envOn = $('soEnv').checked && q.env;
+    if (envOn) { const tt = [], ee = []; for (let i = 0; i <= 400; i++) { const t = q.T * i / 400; tt.push(t); ee.push(q.env.f(t, 0)); }
+      W.line(tt, ee, T.gold, 1.6, [9, 5]); W.line(tt, ee.map((v) => -v), T.gold, 1.6, [9, 5]); }
+    W.line(ts, xs, T.cyan, 2.3);
+    if (q.exact) { const tt = [], ee = []; for (let i = 0; i <= 600; i++) { const t = q.T * i / 600; tt.push(t); ee.push(q.exact(t)); } W.line(tt, ee, T.fg, 1, [6, 5], 0.8); }
+    W.seg(tau, W.y0, tau, W.y1, T.muted, 1, [2, 3]); W.dot(tau, xs[it], 5, T.accent, T.fg);
+    W.end();
+    const items = [{ label: 'y(t)', color: T.cyan }];
+    if (q.yp && !q.yp.zero) items.push({ label: 'y_p(t), steady state when damped', color: T.mint, dash: [2, 3] });
+    if (q.exact) items.push({ label: 'exact formula', color: T.fg, dash: [6, 5] });
+    if (envOn) items.push({ label: '± resonant growth ~ ' + (q.env.j === 1 ? 't' : 't' + (q.env.j === 2 ? '²' : '^' + q.env.j)) + (Math.abs(q.env.a) > 1e-12 ? '·e^(' + txtNum(q.env.a) + 't)' : ''), color: T.gold, dash: [9, 5] });
+    W.legend(items);
+  }
+  if (so.RS.ready()) drawLandscape(so.RS, T, q);
+  waveCap('soWaveCap', 'Solution wave y(t)', q);
+  const Ph = so.Ph;
+  if (Ph.ready()) {
+    let mx = 0, my = 0; for (let i = 0; i < xs.length; i++) { mx = Math.max(mx, Math.abs(xs[i])); my = Math.max(my, Math.abs(ys[i])); }
+    mx = Math.max(mx * 1.12, 0.5); my = Math.max(my * 1.12, 0.5);
+    Ph.win(-mx, mx, -my, my); Ph.begin(T, 'y', 'y′');
+    const A = q.A, g = q.Ff(tau) / q.m;
+    Ph.field((x, y) => [y, A[1][0] * x + A[1][1] * y + g], 17, T.muted, 0.7);
+    Ph.line(xs, ys, T.accent, 1.1, [3, 4], 0.35);
+    Ph.line(xs.slice(0, it + 1), ys.slice(0, it + 1), T.accent, 2.3);
+    Ph.dot(xs[0], ys[0], 5, T.cyan, T.fg); Ph.dot(xs[it], ys[it], 6, T.accent, T.fg);
+    Ph.end();
+  }
+  const Am = so.Am;
+  if (Am.ready()) {
+    const { m, b, c } = q; const k = Math.abs(q.P.k) || 1; const w0 = c > 0 ? Math.sqrt(c / m) : 0;
+    const amp = (w) => k / Math.hypot(c - m * w * w, b * w);
+    const wmax = Math.max(3 * (w0 || 1), q.P.w * 1.3, 1);
+    const ws = [], as = []; for (let i = 0; i <= 600; i++) { const w = wmax * i / 600; ws.push(w); as.push(amp(w)); }
+    const base = Math.max(amp(0) || 0, amp(q.P.w) || 0, k / Math.max(Math.abs(c), 1e-6));
+    let top = Math.max(...as.filter(isFinite)); top = Math.min(top, 6 * base); if (!isFinite(top) || top <= 0) top = 1;
+    Am.win(0, wmax, 0, top * 1.1); Am.begin(T, 'ω', '');
+    Am.line(ws, as, T.cyan, 2);
+    if (w0) { Am.seg(w0, 0, w0, top * 1.1, T.plum, 1, [4, 4]); Am.ctx.fillStyle = T.plum; Am.ctx.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--f-body'); Am.ctx.textAlign = 'left'; Am.ctx.fillText('ω₀', Am.X(w0) + 4, Am.Y(top * 1.02)); }
+    const aw = amp(q.P.w); Am.dot(q.P.w, Math.min(aw, top * 1.08), 5, T.accent, T.fg);
+    Am.end();
+  }
+}
+function openAsSystem() {
+  const q = M2; if (!q) return;
+  const mStr = txtNum(q.m);
+  const Fs = $('soFtxt').value.trim() || '0';
+  let g2 = Math.abs(q.m - 1) < 1e-12 ? Fs : '(' + Fs + ')/' + mStr;
+  let p = ['', ''];
+  const gs = $('soPtxt').value.trim();
+  if (gs) { try { const n = parse(gs); p = [gs, math.simplify(math.derivative(n, 't')).toString()]; } catch (e) { p = [gs, '']; } }
+  const preset = { A: [[0, 1], [-q.c / q.m, -q.b / q.m]].map((r) => r.map((v) => +v.toFixed(6))), g: ['0', g2], k: q.P.k, w: q.P.w, x0: q.Y0[0], y0: q.Y0[1], T: q.T, p };
+  const sel = $('sysPreset'); let o = sel.querySelector('option[data-link]');
+  if (!o) { o = new Option('From the second-order tab', 'link'); o.dataset.link = '1'; sel.add(o); }
+  sel.value = 'link';
+  loadSysPreset(preset, { tex: eqTex(q.m, q.b, q.c, q.FN, q.P) });
+  location.hash = 'system';
+}
+
+/* ================================================================== tabs */
+function route() {
+  const h = location.hash.replace('#', '');
+  const second = h === 'second-order';
+  $('viewSystem').hidden = second; $('viewSecond').hidden = !second;
+  $('tabSystem').setAttribute('aria-selected', String(!second)); $('tabSecond').setAttribute('aria-selected', String(second));
+  requestAnimationFrame(() => (second ? soDraw() : sysDraw()));
+}
+window.addEventListener('hashchange', route);
+const themeRedraw = () => { sysDraw(); soDraw(); };
+if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeRedraw);
+new MutationObserver(themeRedraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+function boot() {
+  if (!window.math || !window.katex) {
+    document.querySelector('.main').insertAdjacentHTML('afterbegin', '<div class="status bad">The math libraries did not load. Check your connection and reload the page.</div>');
+    return;
+  }
+  buildSystem(); buildSecond();
+  loadSysPreset(SYS_PRESETS[0]); loadSoPreset(SO_PRESETS[0]);
+  route();
+}
+boot();
+})();
+</script>
+
+</body></html>
