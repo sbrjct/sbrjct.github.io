@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrument Vibration Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, exact bench instrument for a math class; nothing decorative.
+   IDEA: a vibration-test rig with its strip-chart recorder: controls on the left, traces on the right.
+   PICTURE: the moving rig and the displacement trace, large, at the top.
+   COLOUR and TYPE: white bench (charcoal at night), ink, five trace colours; IBM Plex Sans, tabular figures.
+   LAYOUT: sticky control column + chart stage; stacks to controls-then-charts below 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f7f9,#14171b);--panel:light-dark(#ffffff,#1c2026);--ink:light-dark(#15181d,#e8eaee);--muted:light-dark(#5b6472,#9aa3b2);
+--rule:light-dark(#dfe3e9,#2d333c);--soft:light-dark(#eef1f5,#252a32);--accent:light-dark(#1d4ed8,#7aa2ff);
+--x:light-dark(#1d4ed8,#7aa2ff);--p:light-dark(#c2410c,#fb923c);--v:light-dark(#047857,#34d399);--a:light-dark(#be123c,#fb7185);--z:light-dark(#6d28d9,#c4b5fd);
+--ok:light-dark(#047857,#34d399);--bad:light-dark(#be123c,#fb7185)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:20px max(3vw,16px) 8px}
+h1{font-size:clamp(26px,3vw,36px);line-height:1.1;margin:0 0 4px;font-weight:700;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:75ch}
+.wrap{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;padding:12px max(3vw,16px) 40px;max-width:1500px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+aside{align-self:start;position:sticky;top:12px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;max-height:calc(100vh - 24px);overflow:auto}
+@media(max-width:900px){aside{position:static;max-height:none}}
+aside h2{font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 6px}
+aside h2:first-child{margin-top:0}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button{font:inherit;font-size:13px;border:1px solid var(--rule);background:var(--soft);color:var(--ink);border-radius:999px;padding:5px 10px;cursor:pointer;min-height:32px}
+.presets button small{color:var(--muted);margin-left:4px}
+.presets button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent)}
+select,input[type=number]{font:inherit;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:6px 8px;min-height:36px}
+select{width:100%}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:2px 10px;align-items:center;margin:8px 0}
+.ctl label{font-size:14px}
+.ctl label span{color:var(--muted);font-size:12px}
+.ctl input[type=number]{width:100%;text-align:right;padding:4px 6px;min-height:32px}
+.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent);margin:0}
+.ctl[hidden]{display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--soft);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer;min-height:36px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:light-dark(#fff,#0b1020);font-weight:600}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.presets button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 0}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+</style>
+<header>
+  <h1>Instrument Vibration Lab</h1>
+  <p>An instrument of mass m rides on a spring k and damper c above a truck bed that moves as p(t). The rig solves m x″ + c x′ + k x = c p′ + k p with RK4, handling the jumps and impulses from ideal curbs and strikes exactly.</p>
+</header>
+<div class="wrap">
+<aside aria-label="Controls">
+  <h2>Presets</h2>
+  <div class="presets" id="presets"></div>
+  <h2>Road input</h2>
+  <select id="mode" aria-label="Road input">
+    <option value="forced">Sinusoidal vibration: p = A sin(2πft)</option>
+    <option value="free">Parked; release from x = 0.10 m</option>
+    <option value="ramp">Ramp or curb: rise h over τ at t = 1 s</option>
+    <option value="axles">Curb, two axles: front wheels at t = 1 s, rear L/V later</option>
+    <option value="bump">Speed bump: rise h at t = 1 s, back down after gap</option>
+    <option value="pothole">Pothole: drop h at t = 1 s, back after gap</option>
+    <option value="impulse">Strike on the platform: impulse I at t = 1 s</option>
+    <option value="rough">Rough road: vibration, curb at 10 s, pothole at 20 s</option>
+  </select>
+  <div id="roadCtl"></div>
+  <h2>Mount</h2>
+  <div id="mountCtl"></div>
+  <h2>Run</h2>
+  <div class="row">
+    <label style="flex:1">Length <select id="dur"><option>5</option><option>10</option><option>15</option><option>30</option><option>60</option></select></label>
+    <label style="flex:1">Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+  </div>
+  <label class="check"><input type="checkbox" id="field" checked> Direction arrows in the phase plane</label>
+  <div class="row" style="margin-top:10px">
+    <button class="btn" id="reset" type="button">Reset to defaults</button>
+    <button class="btn" id="copycsv" type="button">Copy CSV</button>
+    <button class="btn" id="dlcsv" type="button">Download CSV</button>
+  </div>
+  <p class="note" id="msg" aria-live="polite">Keys: Space plays or pauses; ← and → step 0.1 s.</p>
+</aside>
+<main>
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:16px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+@media(max-width:600px){.stage{grid-template-columns:1fr}}
+.chart h3,.stage h3{font-size:14px;font-weight:600;margin:0 0 4px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.fig{position:relative;height:240px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#rig{height:300px}
+.playback{display:grid;grid-template-columns:auto auto minmax(80px,1fr) 72px;gap:10px;align-items:center;margin:12px 0}
+.playback input{width:100%;accent-color:var(--accent)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.chart{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.read{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;background:var(--panel);border:1px solid var(--rule);border-radius:10px;margin:0 0 16px}
+.read div{padding:10px 14px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.read b{display:block;font-size:22px;font-weight:600;line-height:1.2;white-space:nowrap}
+.read span{font-size:12px;color:var(--muted)}
+svg text{fill:var(--muted);font:12px "IBM Plex Sans",system-ui,sans-serif}
+.axis path,.axis line{stroke:var(--rule)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:6px 8px;border-radius:6px;white-space:pre;z-index:3}
+details.spec{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin-top:16px}
+details.spec summary{cursor:pointer;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule)}
+td.num{text-align:right;white-space:nowrap}
+.pass{color:var(--ok);font-weight:600}.fail{color:var(--bad);font-weight:600}.scroll{overflow-x:auto}
+td input{width:72px;text-align:right;padding:2px 4px;min-height:30px;font-size:14px}
+td .btn{min-height:30px;padding:2px 10px;font-size:13px}
+</style>
+  <section class="stage" aria-label="Rig and displacement">
+    <div><h3>The rig</h3><div class="fig" id="rig"><svg id="rigsvg" role="img" aria-label="Instrument on spring and damper above the moving truck bed"></svg></div></div>
+    <div class="chart" style="border:0;padding:0">
+      <h3>Displacement</h3>
+      <div class="legend"><span><i style="background:var(--x)"></i>Instrument x</span><span><i style="background:var(--p)"></i>Truck bed p</span><span>Faint: whole run · solid: so far</span></div>
+      <div class="fig" id="f-disp"></div>
+    </div>
+  </section>
+  <div class="playback">
+    <button class="btn primary" id="play" type="button">Pause</button>
+    <button class="btn" id="restart" type="button">Restart</button>
+    <input type="range" id="time" min="0" max="30" step="0.01" value="0" aria-label="Time in seconds">
+    <output id="clock">0.00 s</output>
+  </div>
+  <div class="read" id="read" aria-live="polite"></div>
+  <div class="figs">
+    <div class="chart"><h3>Relative displacement x − p (spring stretch)</h3><div class="fig" id="f-rel"></div></div>
+    <div class="chart"><h3>Instrument acceleration x″</h3><div class="fig" id="f-acc"></div></div>
+    <div class="chart"><h3>Phase plane (x, v)</h3><div class="fig" id="f-phase"></div></div>
+    <div class="chart"><h3>Instrument velocity v</h3><div class="fig" id="f-vel"></div></div>
+    <div class="chart" style="grid-column:1/-1"><h3>Transmissibility T(f): steady amplitude of x per unit amplitude of p</h3>
+      <div class="legend"><span>Shaded: 4–8 Hz road band · dashed: T = 1 · dot: current f (sinusoidal input)</span></div>
+      <div class="fig" id="f-T"></div></div>
+  </div>
+  <details class="spec" id="fin" open><summary>Final-class challenge: four road conditions</summary>
+    <p class="note">Driving vibration at 5 Hz; a speed bump 8 cm high with 0.15 s ramps, 0.35 s from up to down; a pothole 5 cm deep with sharp 0.02 s edges, 0.2 s long; and loading the parked truck. Tolerances are editable.</p>
+    <div class="scroll"><table><thead><tr><th>Condition</th><th>Tolerance</th><th>This mount</th><th>Result</th><th></th></tr></thead><tbody id="finbody"></tbody></table></div>
+    <p class="note" id="finsum"></p>
+  </details>
+  <details class="spec" id="spec"><summary>Scenario scorecard for the current mount (Part 8)</summary>
+    <p class="note">Each scenario is a standard test run on the current m, k and c, whatever road input is showing above. Edits to a tolerance apply at once. “Load” switches the page to that scenario and keeps the mount. Edges rise in 0.02 s; curbs and potholes are 5 cm.</p>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Scenario</th><th>Tolerance</th><th>This mount</th><th>Result</th><th></th></tr></thead><tbody id="specbody"></tbody></table></div>
+    <p class="note" id="specsum"></p>
+  </details>
+  <div class="tip" id="tip" hidden></div>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const G=9.81, STRIDE=0.01, T0=1;
+const PARAMS={
+  m:{label:'Mass m',unit:'kg',min:10,max:5000,step:10,dp:0,group:'mount'},
+  k:{label:'Stiffness k',unit:'N/m',min:0,max:200000,step:500,dp:0,group:'mount'},
+  c:{label:'Damping c',unit:'N·s/m',min:0,max:20000,step:50,dp:0,group:'mount'},
+  A:{label:'Bed amplitude A',unit:'m',min:0,max:1,step:0.01,dp:2,group:'road',modes:['forced']},
+  f:{label:'Frequency f',unit:'Hz',min:0,max:8,step:0.001,dp:3,group:'road',modes:['forced']},
+  h:{label:'Height or depth h',unit:'m',min:0,max:0.2,step:0.005,dp:3,group:'road',modes:['ramp','pothole','rough','axles','bump']},
+  tau:{label:'Rise time τ (0 = ideal edge)',unit:'s',min:0,max:1,step:0.005,dp:3,group:'road',modes:['ramp','pothole','rough','axles','bump']},
+  wb:{label:'Wheelbase L',unit:'m',min:1,max:10,step:0.1,dp:1,group:'road',modes:['axles']},
+  spd:{label:'Truck speed V',unit:'m/s',min:1,max:40,step:0.1,dp:1,group:'road',modes:['axles']},
+  pos:{label:'Instrument position behind front axle',unit:'× L',min:0,max:1,step:0.05,dp:2,group:'road',modes:['axles']},
+  gap:{label:'Time between the two edges',unit:'s',min:0.02,max:2,step:0.01,dp:2,group:'road',modes:['pothole','bump']},
+  I:{label:'Impulse I',unit:'N·s',min:0,max:500,step:5,dp:0,group:'road',modes:['impulse']}
+};
+const DEF={m:1000,k:48000,c:4000,A:0.10,f:1.10,h:0.05,tau:0.1,gap:0.3,I:50,wb:4,spd:10,pos:0.5,mode:'forced',dur:30,field:true};
+const MOUNT={m:1000,k:48000,c:4000};
+const PRESETS=[
+  ['resonance','Resonance','Pt 4',{...MOUNT,mode:'forced',A:0.1,f:1.10,dur:30}],
+  ['release','Release','Pt 2',{...MOUNT,mode:'free',dur:10}],
+  ['overdamped','Overdamped','Pt 3',{...MOUNT,c:20000,mode:'free',dur:5}],
+  ['undamped','Undamped','Pt 3',{...MOUNT,c:0,mode:'free',dur:10}],
+  ['block2','No spring','Pt 1',{m:10,k:0,c:10,mode:'forced',A:0.6,f:0.159,dur:15}],
+  ['ramp','Ramp','Pt 5',{...MOUNT,mode:'ramp',h:0.05,tau:0.1,dur:5}],
+  ['curb','Curb','Pt 6',{...MOUNT,mode:'ramp',h:0.05,tau:0.02,dur:5}],
+  ['ideal-curb','Ideal curb','Pt 6',{...MOUNT,mode:'ramp',h:0.05,tau:0,dur:5}],
+  ['axles','Two-axle curb','Pt 6',{...MOUNT,mode:'axles',h:0.05,tau:0.02,wb:4,spd:10,pos:0.5,dur:5}],
+  ['speed-bump','Speed bump','Final',{...MOUNT,mode:'bump',h:0.08,tau:0.15,gap:0.35,dur:5}],
+  ['pothole','Pothole','Pt 6',{...MOUNT,mode:'pothole',h:0.05,tau:0.02,gap:0.3,dur:5}],
+  ['crate','Crate strike','Pt 6',{...MOUNT,mode:'impulse',I:50,dur:5}],
+  ['rough','Rough road','Pt 7',{...MOUNT,mode:'rough',h:0.05,tau:0.02,dur:30}]
+];
+const SINES=[[0.004,2.3,0],[0.003,3.1,1.1],[0.0025,4.4,2.3],[0.002,5.7,0.7],[0.0015,7.2,1.9]];
+let S={...DEF};
+try{const saved=JSON.parse(localStorage.getItem('ivlab')||'null');if(saved&&typeof saved==='object')for(const k in DEF)if(k in saved)S[k]=saved[k];}catch(e){}
+function save(){try{localStorage.setItem('ivlab',JSON.stringify(S));}catch(e){}}
+
+/* ---------- road and simulation ---------- */
+function road(P){
+  const R={sines:[],edges:[],kicks:[]};
+  if(P.mode==='forced')R.sines.push([P.A,2*Math.PI*P.f,0]);
+  if(P.mode==='ramp')R.edges.push([T0,P.h,P.tau]);
+  if(P.mode==='pothole'){R.edges.push([T0,-P.h,P.tau],[T0+P.gap,P.h,P.tau]);}
+  if(P.mode==='axles')R.edges.push([T0,P.h*(1-P.pos),P.tau],[T0+P.wb/P.spd,P.h*P.pos,P.tau]);
+  if(P.mode==='bump')R.edges.push([T0,P.h,P.tau],[T0+P.gap,-P.h,P.tau]);
+  if(P.mode==='impulse')R.kicks.push([T0,P.I/P.m]);
+  if(P.mode==='rough'){for(const [a,f,ph] of SINES)R.sines.push([a,2*Math.PI*f,ph]);R.edges.push([10,P.h,P.tau],[20,-P.h,P.tau],[20.06,P.h,P.tau]);}
+  return R;
+}
+function bed(R,t){
+  let p=0,pv=0;
+  for(const [a,w,ph] of R.sines){p+=a*(Math.sin(w*t+ph)-Math.sin(ph));pv+=a*w*Math.cos(w*t+ph);}
+  for(const [t0,dh,tau] of R.edges){
+    if(tau<=0){if(t>=t0)p+=dh;}
+    else{const s=(t-t0)/tau;p+=dh*Math.min(1,Math.max(0,s));if(s>=0&&s<1)pv+=dh/tau;}
+  }
+  return [p,pv];
+}
+function simulate(P,R,dur,x0){
+  const acc=(t,x,v)=>{const [p,pv]=bed(R,t);return (-P.k*(x-p)-P.c*(v-pv))/P.m;};
+  const jumps=[];
+  for(const [t0,dh,tau] of R.edges){if(tau<=0)jumps.push({t:t0,dv:P.c*dh/P.m});else{jumps.push({t:t0,dv:0},{t:t0+tau,dv:0});}}
+  for(const [t0,dv] of R.kicks)jumps.push({t:t0,dv});
+  jumps.sort((a,b)=>a.t-b.t);
+  let rate=Math.max(1,P.c/P.m,Math.sqrt(P.k/P.m));
+  for(const s of R.sines)rate=Math.max(rate,s[1]);
+  for(const e of R.edges)if(e[2]>0)rate=Math.max(rate,1/e[2]);
+  const sub=Math.min(400,Math.max(1,Math.ceil(STRIDE/(0.05/rate)))),h=STRIDE/sub;
+  let t=0,x=x0,v=0,bi=0,peak=0;
+  const pts=[];
+  const rec=()=>{const [p]=bed(R,t),a=acc(t,x,v);pts.push({t,x,v,p,z:x-p,a});};
+  rec();peak=Math.abs(pts[0].a);
+  const N=Math.round(dur/STRIDE);
+  for(let n=1;n<=N;n++){
+    const tn=n*STRIDE;
+    while(t<tn-1e-12){
+      let nx=Math.min(t+h,tn);
+      while(bi<jumps.length&&jumps[bi].t<=t+1e-12)bi++;
+      if(bi<jumps.length&&jumps[bi].t<nx)nx=jumps[bi].t;
+      const dt=nx-t;
+      const k1x=v,k1v=acc(t,x,v),k2x=v+dt/2*k1v,k2v=acc(t+dt/2,x+dt/2*k1x,v+dt/2*k1v),k3x=v+dt/2*k2v,k3v=acc(t+dt/2,x+dt/2*k2x,v+dt/2*k2v),k4x=v+dt*k3v,k4v=acc(t+dt,x+dt*k3x,v+dt*k3v);
+      x+=dt*(k1x+2*k2x+2*k3x+k4x)/6;v+=dt*(k1v+2*k2v+2*k3v+k4v)/6;t=nx;
+      while(bi<jumps.length&&Math.abs(jumps[bi].t-t)<1e-9){v+=jumps[bi].dv;bi++;}
+      peak=Math.max(peak,Math.abs(acc(t,x,v)));
+    }
+    t=tn;rec();
+  }
+  return {pts,peak,impulses:jumps.filter(j=>j.dv!==0&&j.t<=dur)};
+}
+function T(P,f){const w=2*Math.PI*f;return Math.hypot(P.k,P.c*w)/Math.hypot(P.k-P.m*w*w,P.c*w);}
+function theory(P){
+  const a=P.c/(2*P.m),w2=P.k/P.m,disc=a*a-w2;
+  let cls,eig;
+  if(P.k===0&&P.c===0){cls='Free particle';eig='λ = 0, 0';}
+  else if(P.k===0){cls='No spring: line of equilibria';eig=`λ = 0, ${(-P.c/P.m).toPrecision(3)}`;}
+  else if(P.c===0){cls='Center (undamped)';eig=`λ = ±${Math.sqrt(w2).toFixed(2)}i`;}
+  else if(Math.abs(disc)<1e-9*w2){cls='Critically damped';eig=`λ = ${(-a).toFixed(2)} (double)`;}
+  else if(disc<0){cls='Spiral sink (underdamped)';eig=`λ = ${(-a).toFixed(2)} ± ${Math.sqrt(-disc).toFixed(2)}i`;}
+  else{cls='Nodal sink (overdamped)';eig=`λ = ${(-a+Math.sqrt(disc)).toFixed(2)}, ${(-a-Math.sqrt(disc)).toFixed(2)}`;}
+  return {f0:Math.sqrt(w2)/(2*Math.PI),zeta:P.k>0?P.c/(2*Math.sqrt(P.k*P.m)):NaN,cls,eig,alpha:a};
+}
+function settleTime(pts,start,h){let last=-1;for(const d of pts)if(d.t>=start&&Math.abs(d.z)>0.05*h)last=d.t;return last<0?0:last-start;}
+
+/* ---------- controls ---------- */
+const presetBox=$('#presets');
+presetBox.innerHTML=PRESETS.map(([id,name,part])=>`<button type="button" data-preset="${id}" aria-pressed="false">${name}<small>${part}</small></button>`).join('');
+function ctlHTML(key){const d=PARAMS[key];return `<div class="ctl" data-ctl="${key}"><label for="n-${key}">${d.label} <span>${d.unit}</span></label><input type="number" id="n-${key}" min="${d.min}" max="${d.max}" step="${d.step}"><input type="range" id="r-${key}" min="${d.min}" max="${d.max}" step="${d.step}" aria-label="${d.label}"></div>`;}
+$('#mountCtl').innerHTML=['m','k','c'].map(ctlHTML).join('');
+$('#roadCtl').innerHTML=['A','f','h','tau','wb','spd','pos','gap','I'].map(ctlHTML).join('')+'<p class="note" id="roadnote"></p>';
+function syncControls(){
+  for(const key in PARAMS){
+    const d=PARAMS[key];$('#n-'+key).value=(+S[key]).toFixed(d.dp);$('#r-'+key).value=S[key];
+    if(d.modes)$(`[data-ctl="${key}"]`).hidden=!d.modes.includes(S.mode);
+  }
+  $('#mode').value=S.mode;$('#dur').value=String(S.dur);$('#field').checked=S.field;
+  const notes={free:'The bed stays still; the instrument starts at x = 0.10 m, v = 0.',impulse:'A sudden strike adds I/m to the instrument’s velocity at t = 1 s.',rough:'Five small sinusoids between 2.3 and 7.2 Hz, a curb of height h at 10 s, and a 0.06 s pothole of depth h at 20 s (0.6 m at 10 m/s).',ramp:'τ = 0 is an ideal curb: the damper delivers an impulse c·h, so v jumps by c·h/m.',pothole:'Two edges of opposite sign; with τ = 0 each delivers a velocity jump.',bump:'Two edges: up by h at t = 1 s, down by h a gap later (start to start). The mirror image of a pothole.',axles:'A rigid bed: the instrument rises by h(1 − position) when the front wheels mount the curb and by h·position when the rear wheels follow, L/V seconds later.'};
+  $('#roadnote').textContent=notes[S.mode]||'';
+  for(const b of presetBox.querySelectorAll('button'))b.setAttribute('aria-pressed',String(location.hash==='#'+b.dataset.preset));
+}
+for(const key in PARAMS){
+  const d=PARAMS[key],set=val=>{let v=+val;if(!Number.isFinite(v))return;S[key]=Math.min(d.max,Math.max(d.min,v));rebuild();};
+  $('#r-'+key).addEventListener('input',e=>set(e.target.value));
+  $('#n-'+key).addEventListener('change',e=>set(e.target.value));
+}
+$('#mode').addEventListener('change',e=>{S.mode=e.target.value;S.dur=['forced','rough'].includes(S.mode)?30:(S.mode==='free'?10:5);rebuild();});
+$('#dur').addEventListener('change',e=>{S.dur=+e.target.value;rebuild();});
+$('#field').addEventListener('change',e=>{S.field=e.target.checked;save();update();});
+$('#reset').addEventListener('click',()=>{S={...DEF};try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}rebuild();});
+function applyPreset(id){const pr=PRESETS.find(p=>p[0]===id);if(!pr)return false;S={...S,...pr[3]};rebuild();return true;}
+presetBox.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.preset;if(location.hash==='#'+id)applyPreset(id);else location.hash=id;});
+window.addEventListener('hashchange',()=>applyPreset(location.hash.slice(1)));
+
+/* ---------- charts ---------- */
+const tip=$('#tip');let run=null,time=0,playing=true,last=0,charts={},rig={};
+function padded(vals,min){let [a,b]=d3.extent(vals);if(!(b-a>=min)){const m=((a||0)+(b||0))/2;a=m-min/2;b=m+min/2;}const p=(b-a)*0.08;return [a-p,b+p];}
+function frame(id,xd,yd,xt,yt){
+  const box=$('#'+id),W=Math.max(260,box.clientWidth),H=box.clientHeight,L=58,R=12,Tp=10,B=38;
+  const svg=d3.select(box).html('').append('svg').attr('viewBox',`0 0 ${W} ${H}`);
+  const xs=d3.scaleLinear().domain(xd).range([L,W-R]),ys=d3.scaleLinear().domain(yd).range([H-B,Tp]);
+  svg.append('g').attr('class','axis').attr('transform',`translate(0,${H-B})`).call(d3.axisBottom(xs).ticks(W<420?4:7));
+  svg.append('g').attr('class','axis').attr('transform',`translate(${L},0)`).call(d3.axisLeft(ys).ticks(5).tickFormat(d3.format('~g')));
+  svg.append('text').attr('x',(L+W-R)/2).attr('y',H-4).attr('text-anchor','middle').text(xt);
+  svg.append('text').attr('transform',`translate(12,${(Tp+H-B)/2}) rotate(-90)`).attr('text-anchor','middle').text(yt);
+  if(yd[0]<0&&yd[1]>0)svg.append('line').attr('x1',L).attr('x2',W-R).attr('y1',ys(0)).attr('y2',ys(0)).attr('stroke','var(--rule)');
+  return {svg,xs,ys,W,H,L,R,Tp,B,series:[]};
+}
+function series(ch,xk,yk,color){
+  const line=d3.line().x(d=>ch.xs(d[xk])).y(d=>ch.ys(d[yk]));
+  ch.svg.append('path').attr('d',line(run.pts)).attr('fill','none').attr('stroke',color).attr('stroke-width',1.2).attr('opacity',0.22);
+  const el=ch.svg.append('path').attr('fill','none').attr('stroke',color).attr('stroke-width',2);
+  const dot=ch.svg.append('circle').attr('r',4).attr('fill',color);
+  ch.series.push({xk,yk,line,el,dot});
+}
+const UNITS={x:'m',p:'m',v:'m/s',z:'m',a:'m/s²'};
+function hover(ch,keys){
+  const guide=ch.svg.append('line').attr('y1',ch.Tp).attr('y2',ch.H-ch.B).attr('stroke','var(--muted)').attr('visibility','hidden');
+  const cursor=ch.svg.append('line').attr('y1',ch.Tp).attr('y2',ch.H-ch.B).attr('stroke','var(--muted)').attr('opacity',0.5);
+  ch.cursor=cursor;
+  ch.svg.append('rect').attr('x',ch.L).attr('y',ch.Tp).attr('width',ch.W-ch.L-ch.R).attr('height',ch.H-ch.Tp-ch.B).attr('fill','transparent')
+    .on('pointermove',ev=>{const [px,py]=d3.pointer(ev,ch.svg.node());const t=Math.max(0,Math.min(S.dur,ch.xs.invert(px)));const d=run.pts[Math.min(run.pts.length-1,Math.round(t/STRIDE))];
+      guide.attr('x1',px).attr('x2',px).attr('visibility','visible');tip.hidden=false;tip.textContent=`t = ${d.t.toFixed(2)} s\n`+keys.map(k=>`${k} = ${d[k].toPrecision(4)} ${UNITS[k]}`).join('\n');
+      const r=ch.svg.node().getBoundingClientRect(),mr=$('main').getBoundingClientRect();tip.style.left=Math.min(mr.width-150,r.left-mr.left+px*r.width/ch.W+12)+'px';tip.style.top=(r.top-mr.top+py*r.height/ch.H-10)+'px';})
+    .on('pointerleave',()=>{tip.hidden=true;guide.attr('visibility','hidden');});
+}
+function buildCharts(){
+  const P=run.pts,dur=S.dur;
+  charts.disp=frame('f-disp',[0,dur],padded(P.flatMap(d=>[d.x,d.p]),0.02),'Time t (s)','Displacement (m)');
+  series(charts.disp,'t','p','var(--p)');series(charts.disp,'t','x','var(--x)');hover(charts.disp,['x','p']);
+  charts.rel=frame('f-rel',[0,dur],padded(P.map(d=>d.z),0.01),'Time t (s)','x − p (m)');series(charts.rel,'t','z','var(--z)');hover(charts.rel,['z']);
+  if(['ramp','pothole','rough','axles','bump'].includes(S.mode)&&S.h>0)for(const s of [1,-1]){const y=charts.rel.ys(s*0.05*S.h);if(y>charts.rel.Tp&&y<charts.rel.H-charts.rel.B)charts.rel.svg.append('line').attr('x1',charts.rel.L).attr('x2',charts.rel.W-charts.rel.R).attr('y1',y).attr('y2',y).attr('stroke','var(--z)').attr('stroke-dasharray','3 4').attr('opacity',0.7);}
+  charts.acc=frame('f-acc',[0,dur],padded(P.map(d=>d.a),0.2),'Time t (s)','x″ (m/s²)');series(charts.acc,'t','a','var(--a)');hover(charts.acc,['a']);
+  for(const j of run.impulses){const X=charts.acc.xs(j.t);charts.acc.svg.append('line').attr('x1',X).attr('x2',X).attr('y1',charts.acc.Tp).attr('y2',charts.acc.H-charts.acc.B).attr('stroke','var(--a)').attr('stroke-dasharray','2 3');charts.acc.svg.append('text').attr('x',X+4).attr('y',charts.acc.Tp+12).text(`impulse: Δv = ${j.dv.toFixed(3)} m/s`);}
+  charts.vel=frame('f-vel',[0,dur],padded(P.map(d=>d.v),0.02),'Time t (s)','v (m/s)');series(charts.vel,'t','v','var(--v)');hover(charts.vel,['v']);
+  charts.phase=frame('f-phase',padded(P.map(d=>d.x),0.02),padded(P.map(d=>d.v),0.02),'Instrument x (m)','Velocity v (m/s)');
+  charts.phase.field=charts.phase.svg.append('g');series(charts.phase,'x','v','var(--x)');
+  buildT();buildRig();update();
+}
+function buildT(){
+  const fmax=8,fs=d3.range(0,fmax+1e-9,0.01),vals=fs.map(f=>T(S,f));
+  const top=Math.min(6,Math.max(2.2,d3.max(vals.filter(Number.isFinite))*1.1));
+  const ch=frame('f-T',[0,fmax],[0,top],'Bed frequency f (Hz)','T(f)');
+  ch.svg.insert('rect',':first-child').attr('x',ch.xs(4)).attr('width',ch.xs(8)-ch.xs(4)).attr('y',ch.Tp).attr('height',ch.H-ch.B-ch.Tp).attr('fill','var(--soft)');
+  ch.svg.append('line').attr('x1',ch.L).attr('x2',ch.W-ch.R).attr('y1',ch.ys(1)).attr('y2',ch.ys(1)).attr('stroke','var(--muted)').attr('stroke-dasharray','4 4');
+  const pts=fs.map((f,i)=>[f,Math.min(top,vals[i])]).filter(d=>Number.isFinite(d[1]));
+  ch.svg.append('path').attr('d',d3.line().x(d=>ch.xs(d[0])).y(d=>ch.ys(d[1]))(pts)).attr('fill','none').attr('stroke','var(--x)').attr('stroke-width',2);
+  const th=theory(S);
+  if(S.k>0)for(const [f,lab] of [[th.f0,'f₀'],[Math.SQRT2*th.f0,'√2·f₀']])if(f<fmax){const X=ch.xs(f);ch.svg.append('line').attr('x1',X).attr('x2',X).attr('y1',ch.Tp).attr('y2',ch.H-ch.B).attr('stroke','var(--muted)').attr('opacity',0.5);ch.svg.append('text').attr('x',X+4).attr('y',ch.Tp+12).text(lab);}
+  if(S.mode==='forced'&&S.f<=fmax){const y=Math.min(top,T(S,S.f));ch.svg.append('circle').attr('cx',ch.xs(S.f)).attr('cy',ch.ys(y)).attr('r',5).attr('fill','var(--p)');}
+  ch.svg.append('rect').attr('x',ch.L).attr('y',ch.Tp).attr('width',ch.W-ch.L-ch.R).attr('height',ch.H-ch.Tp-ch.B).attr('fill','transparent')
+    .on('pointermove',ev=>{const [px,py]=d3.pointer(ev,ch.svg.node());const f=Math.max(0,ch.xs.invert(px));tip.hidden=false;tip.textContent=`f = ${f.toFixed(2)} Hz\nT = ${T(S,f).toFixed(3)}`;const r=ch.svg.node().getBoundingClientRect(),mr=$('main').getBoundingClientRect();tip.style.left=Math.min(mr.width-150,r.left-mr.left+px*r.width/ch.W+12)+'px';tip.style.top=(r.top-mr.top+py*r.height/ch.H-10)+'px';})
+    .on('pointerleave',()=>{tip.hidden=true;});
+}
+function buildRig(){
+  const box=$('#rig'),W=Math.max(220,box.clientWidth),H=box.clientHeight,s=d3.select('#rigsvg').attr('viewBox',`0 0 ${W} ${H}`).html('');
+  rig={s,W,H,C:W/2,yI:80,yP:H-50};
+  const mx=d3.max(run.pts,d=>Math.max(Math.abs(d.x),Math.abs(d.p)));rig.scale=55/Math.max(0.02,mx);
+  for(const [y,lab] of [[rig.yI,'instrument rest'],[rig.yP,'bed rest']]){s.append('line').attr('x1',6).attr('x2',W-6).attr('y1',y).attr('y2',y).attr('stroke','var(--rule)').attr('stroke-dasharray','4 4');s.append('text').attr('x',6).attr('y',y-5).text(lab);}
+  rig.truck=s.append('rect').attr('x',rig.C-95).attr('width',190).attr('height',26).attr('rx',3).attr('fill','var(--p)').attr('fill-opacity',0.18).attr('stroke','var(--p)');
+  rig.spring=s.append('path').attr('fill','none').attr('stroke','var(--ink)').attr('stroke-width',1.6);
+  rig.damper=s.append('path').attr('fill','none').attr('stroke','var(--ink)').attr('stroke-width',1.6);
+  rig.block=s.append('rect').attr('x',rig.C-60).attr('width',120).attr('height',36).attr('rx',4).attr('fill','var(--x)').attr('fill-opacity',0.2).attr('stroke','var(--x)').attr('stroke-width',1.5);
+  rig.label=s.append('text').attr('x',rig.C).attr('text-anchor','middle').style('fill','var(--ink)').text('Instrument');
+}
+function update(){
+  const P=run.pts,i=Math.min(P.length-1,Math.floor(time/STRIDE)),a=P[i],b=P[Math.min(i+1,P.length-1)],r=Math.min(1,(time-a.t)/STRIDE);
+  const cur={};for(const k of ['t','x','v','p','z','a'])cur[k]=a[k]+r*(b[k]-a[k]);
+  const so=P.slice(0,i+1);so.push(cur);
+  for(const ch of Object.values(charts)){for(const s of ch.series){s.el.attr('d',s.line(so));s.dot.attr('cx',ch.xs(cur[s.xk])).attr('cy',ch.ys(cur[s.yk]));}if(ch.cursor)ch.cursor.attr('x1',ch.xs(time)).attr('x2',ch.xs(time));}
+  const ph=charts.phase;ph.field.html('');
+  if(S.field){const [x0,x1]=ph.xs.domain(),[v0,v1]=ph.ys.domain(),Rd=road(S),[p,pv]=bed(Rd,time);
+    for(let i2=0;i2<11;i2++)for(let j=0;j<8;j++){const x=x0+(i2+0.5)/11*(x1-x0),v=v0+(j+0.5)/8*(v1-v0),dx=v*(ph.xs(1)-ph.xs(0)),dv=(-S.k*(x-p)-S.c*(v-pv))/S.m*(ph.ys(1)-ph.ys(0)),L=Math.hypot(dx,dv);if(L<1e-9)continue;const ux=dx/L,uy=dv/L,X=ph.xs(x),Y=ph.ys(v),xe=X+6*ux,ye=Y+6*uy;
+      ph.field.append('path').attr('d',`M${X-6*ux},${Y-6*uy}L${xe},${ye}M${xe-3*ux+2*uy},${ye-3*uy-2*ux}L${xe},${ye}L${xe-3*ux-2*uy},${ye-3*uy+2*ux}`).attr('stroke','var(--muted)').attr('opacity',0.45).attr('fill','none');}}
+  const yI=rig.yI-cur.x*rig.scale,yP=rig.yP-cur.p*rig.scale,top=yI+18,bot=yP,C=rig.C;
+  rig.block.attr('y',yI-18);rig.label.attr('y',yI+5);rig.truck.attr('y',yP);
+  let sp=`M${C-35},${top}L${C-35},${top+8}`;for(let n=0;n<8;n++)sp+=`L${C-35+(n%2?10:-10)},${top+8+(bot-top-16)*(n+1)/9}`;sp+=`L${C-35},${bot-8}L${C-35},${bot}`;rig.spring.attr('d',sp);
+  const mid=(top+bot)/2;rig.damper.attr('d',`M${C+35},${top}L${C+35},${mid+6}M${C+24},${mid-12}L${C+24},${mid+20}L${C+46},${mid+20}L${C+46},${mid-12}M${C+25},${mid+6}L${C+45},${mid+6}M${C+35},${mid+20}L${C+35},${bot}`);
+  $('#time').value=time;$('#clock').textContent=time.toFixed(2)+' s';
+  $('#play').textContent=playing?'Pause':(time>=S.dur?'Replay':'Play');
+}
+
+/* ---------- readouts and spec check ---------- */
+function fmt(v,d=2){return Number.isFinite(v)?v.toFixed(d):'—';}
+function readouts(){
+  const th=theory(S),P=run.pts,cells=[];
+  cells.push([S.k>0?fmt(th.f0)+' Hz':'—','Natural frequency f₀'],[fmt(th.zeta,3),'Damping ratio ζ'],[th.eig,th.cls]);
+  if(S.mode==='forced'){
+    const Tt=T(S,S.f);cells.push([fmt(Tt,3),`Theory T at ${fmt(S.f)} Hz`]);
+    const tail=P.filter(d=>d.t>=0.75*S.dur);if(S.A>0&&S.dur>=10)cells.push([fmt(d3.max(tail,d=>Math.abs(d.x))/S.A,3),'Measured |x|max ÷ A, last quarter']);
+  }
+  if(['ramp','pothole','rough','bump'].includes(S.mode)&&S.tau===0)cells.push([fmt(S.c*S.h/S.m,3)+' m/s','Kick per ideal edge, c·h/m']);
+  if(S.mode==='axles'){const g=S.wb/S.spd;cells.push([fmt(g,3)+' s','Gap between wheel hits, L/V']);
+    const wd2=S.k/S.m-(S.c/(2*S.m))**2;if(wd2>0){const wd=Math.sqrt(wd2);cells.push([fmt(S.wb*wd/Math.PI,1)+' m/s','Undamped estimate of the cancelling speed, L·ω_d/π']);cells.push([fmt(S.wb*wd/(2*Math.PI),1)+' m/s','Undamped estimate of the reinforcing speed, L·ω_d/(2π)']);}
+    const P2=run.pts.filter(d=>d.t>T0+g+0.05);if(P2.length)cells.push([fmt(d3.max(P2,d=>Math.abs(d.x-S.h))*100,2)+' cm','Ringing after the rear wheels, max |x − h|']);}
+  if(S.mode==='impulse')cells.push([fmt(S.I/S.m,3)+' m/s','Kick from the strike, I/m']);
+  if(S.mode!=='forced'&&S.mode!=='free'){
+    if(run.impulses.length){cells.push(['∞ (impulse)','Peak |x″|: ideal edges or strikes jump v instantly']);cells.push([fmt(run.peak/G,2)+' g','Peak |x″| between impulses']);}
+    else cells.push([fmt(run.peak/G,2)+' g','Peak |x″|']);
+    cells.push([fmt(d3.max(P,d=>Math.abs(d.z))*100,1)+' cm','Peak |x − p|']);
+  }
+  if((S.mode==='ramp'||S.mode==='axles')&&S.h>0){const st=settleTime(P,T0,S.h),end=S.dur-T0-0.02;cells.push([st>=end?'> '+fmt(end,1)+' s':fmt(st)+' s','Settle: |x − p| < 5% of h']);}
+  $('#read').innerHTML=cells.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+}
+const TOL={band:0.15,peakT:2.75,sag:0.25,settle:2.5,g:0.9};
+let scoreKey='',scoreVals=null,scoreTimer=0;
+function worstPothole(P){let w={g:-1,gap:0.3};for(let gap=0.05;gap<=1.0001;gap+=0.025){const Q={...P,mode:'pothole',h:0.05,tau:0.02,gap};const r=simulate(Q,road(Q),T0+gap+2.5,0);if(r.peak/G>w.g)w={g:r.peak/G,gap:+gap.toFixed(3)};}return w;}
+function scores(){
+  const P={m:S.m,k:S.k,c:S.c},key=[P.m,P.k,P.c].join(',');
+  if(key===scoreKey&&scoreVals)return scoreVals;
+  const band=d3.max(d3.range(4,8.0001,0.02),f=>T(P,f));
+  let peakT=0,peakF=0;for(let f=0.005;f<=10;f+=0.005){const t=T(P,f);if(t>peakT){peakT=t;peakF=f;}}
+  const sag=P.k>0?P.m*G/P.k:Infinity;
+  const cq={...P,mode:'ramp',h:0.05,tau:0.02},cr=simulate(cq,road(cq),T0+3,0);
+  const wp=worstPothole(P);
+  const rq={...P,mode:'rough',h:0.05,tau:0.02},rr=simulate(rq,road(rq),30,0);
+  const vib=rr.pts.filter(d=>d.t>3&&d.t<9.5),rms=Math.sqrt(d3.mean(vib,d=>d.a*d.a));
+  scoreKey=key;scoreVals={band,peakT,peakF,sag,settle:settleTime(cr.pts,T0,0.05),curb:cr.peak/G,pot:wp.g,potGap:wp.gap,rough:rr.peak/G,rms};
+  return scoreVals;
+}
+const LOADS={
+  1:()=>({mode:'forced',A:0.02,f:6,dur:10}),
+  2:()=>({mode:'free',dur:10}),
+  3:v=>({mode:'forced',A:0.05,f:+v.peakF.toFixed(3),dur:30}),
+  4:()=>({mode:'ramp',h:0.05,tau:0.02,dur:5}),
+  5:()=>({mode:'ramp',h:0.05,tau:0.02,dur:5}),
+  6:v=>({mode:'pothole',h:0.05,tau:0.02,gap:v.potGap,dur:5}),
+  7:()=>({mode:'rough',h:0.05,tau:0.02,dur:30})
+};
+function tolInput(key,step){return `<input type="number" data-tol="${key}" step="${step}" value="${TOL[key]}" aria-label="tolerance">`;}
+function specCheck(){
+  const v=scores();
+  const rows=[
+    [1,'Highway buzz, 4–8 Hz','max T ≤ '+tolInput('band',0.01),fmt(v.band,3),v.band<=TOL.band],
+    [2,'Parked or loading: static sag','mg/k ≤ '+tolInput('sag',0.01)+' m',Number.isFinite(v.sag)?fmt(v.sag,3)+' m':'∞',v.sag<=TOL.sag],
+    [3,'Slow road waves near f₀','max T ≤ '+tolInput('peakT',0.05),`${fmt(v.peakT,2)} at ${fmt(v.peakF,2)} Hz`,v.peakT<=TOL.peakT],
+    [4,'Curb: settling','|x − p| < 2.5 mm after '+tolInput('settle',0.1)+' s',(v.settle>=2.99?'> 3 s':fmt(v.settle,2)+' s'),v.settle<=TOL.settle],
+    [5,'Curb: shock','peak x″ ≤ '+tolInput('g',0.05)+' g',fmt(v.curb,2)+' g',v.curb<=TOL.g],
+    [6,'Pothole, worst duration','peak x″ ≤ '+fmt(TOL.g,2)+' g',`${fmt(v.pot,2)} g at ${fmt(v.potGap,3)} s`,v.pot<=TOL.g],
+    [7,'Rough road, everything at once','peak x″ ≤ '+fmt(TOL.g,2)+' g',`${fmt(v.rough,2)} g · rms ${fmt(v.rms,2)} m/s²`,v.rough<=TOL.g]
+  ];
+  $('#specbody').innerHTML=rows.map(([n,a,b,c,ok])=>`<tr><td>${n}</td><td>${a}</td><td>${b}</td><td class="num">${c}</td><td class="${ok?'pass':'fail'}">${ok?'Pass':'Fail'}</td><td><button class="btn" type="button" data-load="${n}">Load</button></td></tr>`).join('');
+  const nfail=rows.filter(r=>!r[4]).length;
+  $('#specsum').textContent=nfail?`This mount fails ${nfail} of 7 scenarios.`:'This mount passes all 7 scenarios.';
+}
+const FT={vib:0.12,bump:0.5,pot:1.0,settle:2.5,sag:0.30};
+let finKey='',finVals=null;
+function finScores(){
+  const P={m:S.m,k:S.k,c:S.c},key=[P.m,P.k,P.c].join(',');if(key===finKey&&finVals)return finVals;
+  const bq={...P,mode:'bump',h:0.08,tau:0.15,gap:0.35},br=simulate(bq,road(bq),5,0);
+  const pq={...P,mode:'pothole',h:0.05,tau:0.02,gap:0.2},pr=simulate(pq,road(pq),T0+0.2+4,0);
+  let last=T0+0.2;for(const d of pr.pts)if(Math.abs(d.z)>0.0025)last=d.t;
+  finKey=key;finVals={vib:T(P,5),bump:br.peak/G,pot:pr.peak/G,settle:Math.max(0,last-T0-0.2),sag:P.k>0?P.m*G/P.k:Infinity};return finVals;
+}
+const FLOADS={vib:{mode:'forced',A:0.01,f:5,dur:10},bump:{mode:'bump',h:0.08,tau:0.15,gap:0.35,dur:5},pot:{mode:'pothole',h:0.05,tau:0.02,gap:0.2,dur:5},sag:{mode:'free',dur:10}};
+function finInput(key,step){return `<input type="number" data-ftol="${key}" step="${step}" value="${FT[key]}" aria-label="tolerance">`;}
+function finCheck(){
+  const v=finScores();
+  const rows=[['Driving vibration, 5 Hz','T(5 Hz) ≤ '+finInput('vib',0.01),fmt(v.vib,3),v.vib<=FT.vib,'vib'],
+    ['Speed bump: shock','peak x″ ≤ '+finInput('bump',0.05)+' g',fmt(v.bump,2)+' g',v.bump<=FT.bump,'bump'],
+    ['Pothole: shock','peak x″ ≤ '+finInput('pot',0.05)+' g',fmt(v.pot,2)+' g',v.pot<=FT.pot,'pot'],
+    ['Pothole: settling','|x − p| < 2.5 mm within '+finInput('settle',0.1)+' s',v.settle>=3.9?'> 4 s':fmt(v.settle,2)+' s',v.settle<=FT.settle,'pot'],
+    ['Loading the parked truck: sag','mg/k ≤ '+finInput('sag',0.01)+' m',Number.isFinite(v.sag)?fmt(v.sag,3)+' m':'∞',v.sag<=FT.sag,'sag']];
+  $('#finbody').innerHTML=rows.map(([a,b,c,ok,ld])=>`<tr><td>${a}</td><td>${b}</td><td class="num">${c}</td><td class="${ok?'pass':'fail'}">${ok?'Pass':'Fail'}</td><td><button class="btn" type="button" data-fload="${ld}">Load</button></td></tr>`).join('');
+  const nf=rows.filter(r=>!r[3]).length;$('#finsum').textContent=nf?`This mount fails ${nf} of 5 checks.`:'This mount passes all 5 checks.';
+}
+$('#finbody').addEventListener('change',e=>{const k=e.target.dataset.ftol;if(!k)return;const v=+e.target.value;if(Number.isFinite(v)&&v>0){FT[k]=v;finCheck();}});
+$('#finbody').addEventListener('click',e=>{const b=e.target.closest('[data-fload]');if(!b)return;S={...S,...FLOADS[b.dataset.fload]};try{history.replaceState(null,'',location.pathname+location.search);}catch(err){}rebuild();window.scrollTo({top:0,behavior:'smooth'});});
+$('#fin').addEventListener('toggle',()=>{if($('#fin').open)finCheck();});
+function scheduleSpec(){if($('#fin').open)finCheck();if(!$('#spec').open)return;clearTimeout(scoreTimer);$('#specsum').textContent='Scoring…';scoreTimer=setTimeout(specCheck,150);}
+$('#specbody').addEventListener('change',e=>{const k=e.target.dataset.tol;if(!k)return;const v=+e.target.value;if(Number.isFinite(v)&&v>0){TOL[k]=v;specCheck();}});
+$('#specbody').addEventListener('click',e=>{const b=e.target.closest('[data-load]');if(!b)return;const v=scores();S={...S,...LOADS[b.dataset.load](v)};try{history.replaceState(null,'',location.pathname+location.search);}catch(err){}rebuild();window.scrollTo({top:0,behavior:'smooth'});});
+
+/* ---------- run, playback, export ---------- */
+function rebuild(){
+  if(S.mode==='axles'&&S.dur<T0+S.wb/S.spd+3)S.dur=[5,10,15,30,60].find(d=>d>=T0+S.wb/S.spd+3)||60;
+  syncControls();save();
+  run=simulate(S,road(S),S.dur,S.mode==='free'?0.1:0);
+  $('#time').max=S.dur;time=0;playing=true;
+  buildCharts();readouts();scheduleSpec();
+}
+$('#spec').addEventListener('toggle',()=>{if($('#spec').open)specCheck();});
+$('#play').addEventListener('click',()=>{if(time>=S.dur){time=0;playing=true;}else playing=!playing;update();});
+$('#restart').addEventListener('click',()=>{time=0;playing=true;update();});
+$('#time').addEventListener('input',e=>{playing=false;time=+e.target.value;update();});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;
+  if(e.code==='Space'){e.preventDefault();$('#play').click();}
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();playing=false;time=Math.max(0,Math.min(S.dur,time+(e.key==='ArrowRight'?0.1:-0.1)));update();}});
+function csv(){return 't,p,x,v,x_minus_p,accel\n'+run.pts.map(d=>[d.t.toFixed(2),d.p,d.x,d.v,d.z,d.a].map(v=>typeof v==='number'?+v.toPrecision(8):v).join(',')).join('\n');}
+const msg=t=>{$('#msg').textContent=t;};
+$('#copycsv').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(csv());msg(`Copied ${run.pts.length} rows of CSV.`);}catch(e){msg('Copying is blocked here; try Download CSV.');}});
+$('#dlcsv').addEventListener('click',()=>{try{const u=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download=`oscillator-${S.mode}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);msg('Download started (blocked in some viewers; use Copy CSV there).');}catch(e){msg('Download is blocked here; use Copy CSV.');}});
+let lastW=0;const roMain=new ResizeObserver(()=>{const w=$('main').clientWidth;if(Math.abs(w-lastW)>2){lastW=w;if(run)buildCharts();}});roMain.observe($('main'));
+function tick(now){if(last&&playing){time=Math.min(S.dur,time+Math.min(0.06,(now-last)/1000)*(+$('#speed').value));if(time>=S.dur)playing=false;update();}last=now;requestAnimationFrame(tick);}
+if(!applyPreset(location.hash.slice(1)))rebuild();
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
